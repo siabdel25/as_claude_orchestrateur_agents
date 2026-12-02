@@ -72,6 +72,8 @@ export function fileSize(bytes) {
 }
 
 export const isImage = (path) => /\.(png|jpe?g|webp|gif)$/i.test(path);
+export const isVideo = (path) => /\.(mp4|webm|mov)$/i.test(path);
+export const isAudio = (path) => /\.(mp3|wav|flac|ogg|opus)$/i.test(path);
 
 export function duration(ms) {
   const n = Number(ms || 0);

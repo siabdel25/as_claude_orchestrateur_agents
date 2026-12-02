@@ -146,6 +146,19 @@ résultat est le livrable). Sans Claude (budget atteint, clé absente), le livra
   `text_encoders/qwen_3_4b_fp8_mixed.safetensors`, `vae/ae.safetensors` (dépôt `Comfy-Org/Z-Image-Turbo`).
   Workflow `backend/config/workflows/z-image-turbo.json` (8 étapes, 1024×1024), modèle `comfy:z-image-turbo`,
   agent `image-maker` (type `image`). Mesuré sur la RTX 3060 : **~35 s par image**, chargement compris.
+- Vidéo et musique installées (templates officiels ComfyUI, mesurés sur la RTX 3060) :
+
+  | Modèle harness | Workflow | Sortie | Temps | Fichiers (dans `~/ComfyUI/models/`) |
+  | --- | --- | --- | --- | --- |
+  | `comfy:z-image-turbo` | `z-image-turbo.json` | image PNG 1024×1024 | ~35 s | 11,3 Go |
+  | `comfy:wan22-video` | `wan22-video.json` | vidéo MP4 1280×704, 5 s, 24 im/s | **~16 min** | 16,9 Go (Wan 2.2 TI2V 5B fp16, umt5 fp8, VAE) |
+  | `comfy:ace-step-music` | `ace-step-music.json` | MP3 instrumental 30 s | ~6 s | 9,3 Go (ACE-Step 1.5 turbo, 2 encodeurs Qwen, VAE) |
+
+  Agents `image-maker`, `video-maker`, `music-maker` (types `image`, `video`, `music` / `audio`). Pour ComfyUI, seule la
+  consigne est transmise : la description de l'agent demande au planificateur de la rédiger en anglais (Wan 2.2 suit mal le français).
+  **Pilote NVIDIA 550** : les noyaux CUDA de `comfy_kitchen` exigent un pilote plus récent pour la génération des
+  « codes audio » d'ACE-Step ; le workflow musique les désactive (`generate_audio_codes: false`), au prix d'un rendu moins
+  structuré. Mettre à jour le pilote (570 ou plus) pour les réactiver.
 - Variante conteneur : `docker compose --profile comfy up -d` (image `yanwk/comfyui-boot:cu126-slim`),
   `COMFY_URL=http://comfyui:8188` ; prérequis : `nvidia-container-toolkit` (absent sur cette machine).
 

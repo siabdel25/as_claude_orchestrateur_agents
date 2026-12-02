@@ -37,7 +37,11 @@ def test_repository_routing_file_is_valid():
     assert cfg["baskets"]["claude"][0]["name"] == "claude-opus-5-5"
     assert cfg["fallback"] == ["local", "cloud", "claude"]
     comfy = [m for m in cfg["baskets"]["local"] if m["name"].startswith("comfy:")]
-    assert comfy and (Path(__file__).resolve().parents[2] / "config" / "workflows" / "z-image-turbo.json").is_file()
+    workflows = Path(__file__).resolve().parents[2] / "config" / "workflows"
+    assert {m["name"] for m in comfy} == {"comfy:z-image-turbo", "comfy:wan22-video", "comfy:ace-step-music"}
+    for m in comfy:  # chaque modèle ComfyUI a son workflow, avec les marqueurs attendus
+        text = (workflows / f"{m['name'].split(':', 1)[1]}.json").read_text()
+        assert "{{prompt}}" in text and "{{seed}}" in text
 
 
 def test_run_mission_cli(baskets, llm):

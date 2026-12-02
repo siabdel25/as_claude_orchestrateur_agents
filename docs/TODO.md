@@ -42,11 +42,7 @@ Mis à jour à chaque étape terminée et inclus dans chaque commit. Voir aussi 
 ## Semaine 4 — Extensions (commit « Semaine 4 »)
 - [x] Connecteur ComfyUI (`comfy:<workflow>`, marqueurs `{{prompt}}` / `{{seed}}`), types média réservés à ComfyUI, fichiers dans `artifacts/<client>/<mission>/work/`, bascule GPU Ollama ↔ ComfyUI, état au tableau de bord, fichiers de mission (liste, aperçu, téléchargement sécurisé) — testé avec un ComfyUI simulé
 - [x] **ComfyUI réel sur l'hôte** (choix de l'utilisateur) : v0.47.1 dans `~/ComfyUI`, PyTorch cu126 (pilote 550 OK), service systemd utilisateur écoutant 127.0.0.1 et 172.17.0.1 ; Z-Image-Turbo int8 + encodeur Qwen3 4B fp8 + VAE (11,3 Go, tailles vérifiées) ; workflow `z-image-turbo.json`, modèle `comfy:z-image-turbo`, agent `image-maker` ; ~35 s par image ; bascule GPU vérifiée dans les deux sens
-- [ ] Vidéo et musique — **reporté (décision de l'utilisateur, 2026-12-02 : ne rien libérer pour l'instant)**. Seule l'image (Z-Image-Turbo) est installée. Espace disque insuffisant :
-  Fichiers exacts tirés des templates officiels ComfyUI :
-  - Vidéo, Wan 2.2 TI2V 5B (`video_wan2_2_5B_ti2v`) : **16,9 Go** — `wan2.2_ti2v_5B_fp16` 9,31 Go, `umt5_xxl_fp8_e4m3fn_scaled` 6,27 Go, `wan2.2_vae` 1,31 Go → ne rentre pas (14 Go libres sur /home).
-  - Musique, ACE-Step 1.5 turbo (`audio_ace_step_1_5_split`) : **9,3 Go** — `acestep_v1.5_turbo` 4,46 Go, `qwen_0.6b_ace15` 1,11 Go, `qwen_1.7b_ace15` 3,45 Go, `ace_1.5_vae` 0,31 Go → laisserait 4,7 Go (/home à 97 %), refusé.
-  - Place récupérable sans perte (avec accord) : `pip cache purge` 6,1 Go et cache uv 1,5 Go sur /home ; `docker builder prune` 30,8 Go sur / (23 Go libres), utilisable pour les modèles via `extra_model_paths.yaml` de ComfyUI (dossier à créer avec sudo, ex. `/srv/comfyui-models`).
+- [x] Vidéo et musique (l'utilisateur a libéré de l'espace : 52 Go libres sur /home avant, 26 Go après) : Wan 2.2 TI2V 5B (16,9 Go) → `comfy:wan22-video`, MP4 1280×704 5 s en ~16 min ; ACE-Step 1.5 turbo (9,3 Go) → `comfy:ace-step-music`, MP3 30 s en ~6 s ; agents `video-maker` et `music-maker` ; lecteurs vidéo et audio dans la vue mission ; tailles des fichiers vérifiées
 - [x] Bibliothèque d'agents (format `.claude/agents/*.md`), commandes `import_agents` / `export_agents` (`--if-empty` au démarrage), 7 agents d'exemple dans `backend/config/agents/`, vue Agents, agent modifiable dans le plan
 - [x] Exécution parallèle respectant `depends_on` (résultats transmis, cycles refusés, mission en pause si une dépendance échoue, reprise par relance), assemblage final par Claude (`role="assemble"`, repli : résultats mis bout à bout), livrable affiché
 - [x] Pile complète vérifiée sous Docker avec ComfyUI sur l'hôte : mission image (ComfyUI) puis texte (Ollama) dans la file `gpu`, image affichée dans la vue mission
@@ -135,8 +131,10 @@ Mis à jour à chaque étape terminée et inclus dans chaque commit. Voir aussi 
 - Le budget est vérifié avant chaque appel : un seul appel peut le dépasser légèrement.
 - VRAM affichée : modèles Ollama + VRAM vue par ComfyUI quand il est joignable.
 - `nvidia-container-toolkit` absent de l'hôte : le service `comfyui` (profil `comfy`) ne peut pas accéder au GPU ; ComfyUI tourne donc sur l'hôte. Pilote NVIDIA 550 (CUDA 12.4) : PyTorch cu126 fonctionne (compatibilité mineure CUDA 12 vérifiée).
+- **Pilote NVIDIA 550 trop ancien pour `comfy_kitchen`** (noyaux CUDA compilés pour un runtime plus récent) : la génération des « codes audio » d'ACE-Step échoue (« CUDA driver version is insufficient ») ; contournée en les désactivant dans `ace-step-music.json` → musique plus faible (moyenne −35 dB) avec une fin presque silencieuse sur le test. Correction : pilote ≥ 570 (sudo, à faire par l'utilisateur), puis remettre `generate_audio_codes: true`.
+- Vidéo Wan 2.2 : ~16 min par clip de 5 s en 720p, pendant lesquelles la file `gpu` est occupée (aucune tâche locale ne passe). Réduire `width` / `height` / `length` dans `wan22-video.json` pour aller plus vite. Le test en français a donné deux chats au lieu d'un : consignes à rédiger en anglais (indiqué dans la description des agents).
 - ComfyUI garde aussi sa propre copie des images dans `~/ComfyUI/output/harness/` (pas d'API de suppression) : à nettoyer de temps en temps.
-- Espace disque : 14 Go libres sur /home après l'installation de ComfyUI (8,1 Go d'environnement Python + 11,3 Go de modèles).
+- Espace disque : 26 Go libres sur /home après l'installation de ComfyUI et des modèles image, vidéo et musique (8,1 Go d'environnement Python + 37,5 Go de modèles).
 - Résultats ComfyUI validés sans relecture par Claude (pas de texte à relire) ; validation visuelle par Claude prévue avec le domaine Visuels produits (P3).
 - Avant un job ComfyUI, tous les modèles Ollama chargés sont déchargés, y compris ceux d'autres applications de l'hôte.
 - Espace de fichiers : client « default » en attendant les clients (semaine 5, A6).

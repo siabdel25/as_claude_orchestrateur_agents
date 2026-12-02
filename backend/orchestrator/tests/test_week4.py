@@ -70,15 +70,17 @@ def test_import_repository_agents(baskets):
     AIModel.objects.create(name="comfy:z-image-turbo", basket="local")
     out = StringIO()
     call_command("import_agents", str(REPO_AGENTS), stdout=out)
-    assert Agent.objects.count() == 8
+    n = len(list(REPO_AGENTS.glob("*.md")))
+    assert n >= 10 and Agent.objects.count() == n
     img = Agent.objects.get(slug="image-maker")
     assert img.kinds == ["image"] and img.default_model.name == "comfy:z-image-turbo"
     tw = Agent.objects.get(slug="test-writer")
     assert tw.kinds == ["tests"] and tw.default_model.name == "qwen2.5-coder:14b"
     assert Agent.objects.get(slug="frontend-dev").default_model is None
-    assert "8 créé(s)" in out.getvalue()
+    assert f"{n} créé(s)" in out.getvalue()
+    assert Agent.objects.get(slug="music-maker").kinds == ["audio", "music"]
     call_command("import_agents", str(REPO_AGENTS), stdout=StringIO())  # idempotent
-    assert Agent.objects.count() == 8
+    assert Agent.objects.count() == n
 
 
 def test_import_if_empty_preserves_ui_edits(baskets):
@@ -323,7 +325,7 @@ def write_workflow(name="z-image", content=None):
 
 class FakeComfy:
     def __init__(self, status="success", outputs=None, pending_rounds=1):
-        self.posted, self.pending, self.status = None, pending_rounds, status
+        self.posted, self.pending, self.status, self.messages = None, pending_rounds, status, []
         self.outputs = outputs if outputs is not None else {
             "9": {"images": [{"filename": "out.png", "subfolder": "", "type": "output"},
                              {"filename": "preview.png", "subfolder": "", "type": "temp"}]}
@@ -342,7 +344,7 @@ class FakeComfy:
             if self.pending:
                 self.pending -= 1
                 return httpx.Response(200, json={}, request=req)
-            return httpx.Response(200, json={"p1": {"status": {"status_str": self.status, "messages": []},
+            return httpx.Response(200, json={"p1": {"status": {"status_str": self.status, "messages": self.messages},
                                                      "outputs": self.outputs}}, request=req)
         if url.endswith("/view"):
             return httpx.Response(200, content=b"PNGDATA", request=req)
@@ -380,7 +382,11 @@ def test_comfy_errors(fake_comfy, tmp_path, settings):
         comfy.call_comfy("comfy:../secret", "p", workdir=tmp_path, poll=0)
     write_workflow()
     fake_comfy.status = "error"
-    with pytest.raises(ConnectorError, match="échec du workflow"):
+    fake_comfy.messages = [["execution_start", {}], ["execution_error", {
+        "node_type": "TextEncodeAceStepAudio1.5", "node_id": "94", "exception_type": "RuntimeError",
+        "exception_message": "CUDA driver version is insufficient for CUDA runtime version\n"}]]
+    with pytest.raises(ConnectorError, match=r"échec du workflow z-image\.json — TextEncodeAceStepAudio1\.5 \(nœud 94\) : "
+                                             r"RuntimeError: CUDA driver version is insufficient"):
         comfy.call_comfy("comfy:z-image", "p", workdir=tmp_path, poll=0)
     fake_comfy.status, fake_comfy.outputs = "success", {}
     with pytest.raises(ConnectorError, match="aucun fichier"):

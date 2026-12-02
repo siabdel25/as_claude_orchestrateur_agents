@@ -83,11 +83,16 @@
         <div class="card-header bg-white"><strong>Fichiers de la mission</strong></div>
         <div class="card-body">
           <div class="d-flex flex-wrap gap-3">
-            <div v-for="f in files" :key="f.path" class="small text-center" style="width: 10rem">
-              <a :href="fileUrl(mission.id, f.path, true)" target="_blank" rel="noopener">
-                <img v-if="isImage(f.path)" :src="fileUrl(mission.id, f.path, true)" :alt="f.path" class="img-thumbnail mb-1"
+            <div v-for="f in files" :key="f.path" class="small text-center"
+                 :style="{ width: isVideo(f.path) ? '20rem' : isAudio(f.path) ? '18rem' : '10rem' }">
+              <a v-if="isImage(f.path)" :href="fileUrl(mission.id, f.path, true)" target="_blank" rel="noopener">
+                <img :src="fileUrl(mission.id, f.path, true)" :alt="f.path" class="img-thumbnail mb-1"
                      style="max-height: 8rem; object-fit: contain" />
               </a>
+              <video v-else-if="isVideo(f.path)" :src="fileUrl(mission.id, f.path, true)" controls preload="metadata"
+                     class="w-100 rounded mb-1" :aria-label="f.path"></video>
+              <audio v-else-if="isAudio(f.path)" :src="fileUrl(mission.id, f.path, true)" controls preload="metadata"
+                     class="w-100 mb-1" :aria-label="f.path"></audio>
               <div class="text-truncate" :title="f.path">{{ f.path }}</div>
               <a :href="fileUrl(mission.id, f.path)" class="text-secondary">Télécharger · {{ fileSize(f.size) }}</a>
             </div>
@@ -117,7 +122,7 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import api, { errorMessage, fileUrl } from "../api";
-import { COLUMNS, fileSize, groupByColumn, isImage, shortDate, usd } from "../format";
+import { COLUMNS, fileSize, groupByColumn, isAudio, isImage, isVideo, shortDate, usd } from "../format";
 import { applyEvent, connectMission } from "../ws";
 import StatusBadge from "../components/StatusBadge.vue";
 import SubTaskCard from "../components/SubTaskCard.vue";

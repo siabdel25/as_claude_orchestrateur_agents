@@ -39,6 +39,15 @@ def fill(node, prompt, seed):
     return node
 
 
+def execution_error(status):
+    """Résumé lisible de l'erreur d'exécution ComfyUI : nœud fautif, type et message de l'exception."""
+    for kind, data in status.get("messages") or []:
+        if kind == "execution_error" and isinstance(data, dict):
+            node = f"{data.get('node_type', '?')} (nœud {data.get('node_id', '?')})"
+            return f"{node} : {data.get('exception_type', 'Erreur')}: {str(data.get('exception_message', '')).strip()[:500]}"
+    return "erreur inconnue"
+
+
 def call_comfy(model_name, prompt, *, workdir=None, poll=2.0):
     if not settings.COMFY_URL:
         raise ConnectorError("ComfyUI désactivé (COMFY_URL vide) : lancez le profil docker compose « comfy »")
@@ -72,7 +81,7 @@ def call_comfy(model_name, prompt, *, workdir=None, poll=2.0):
             time.sleep(poll)
         status = entry.get("status") or {}
         if status.get("status_str") == "error":
-            raise ConnectorError(f"ComfyUI : échec du workflow {path.name} ({json.dumps(status.get('messages'))[:300]})")
+            raise ConnectorError(f"ComfyUI : échec du workflow {path.name} — {execution_error(status)}")
         files = []
         workdir.mkdir(parents=True, exist_ok=True)
         for node in (entry.get("outputs") or {}).values():

@@ -1,7 +1,7 @@
 import { flushPromises, mount, RouterLinkStub } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import api, { fileUrl } from "../api";
-import { fileSize, isImage } from "../format";
+import { fileSize, isAudio, isImage, isVideo } from "../format";
 import Agents from "../views/Agents.vue";
 import SubTaskCard from "../components/SubTaskCard.vue";
 
@@ -20,6 +20,9 @@ describe("helpers semaine 4", () => {
     expect(fileSize(2048)).toBe("2.0 Ko");
     expect(isImage("work/x.WEBP")).toBe(true);
     expect(isImage("work/x.mp4")).toBe(false);
+    expect(isVideo("work/wan22-video_00001_.mp4")).toBe(true);
+    expect(isAudio("work/ace-step-music_00001_.mp3")).toBe(true);
+    expect(isAudio("work/x.png")).toBe(false);
   });
 });
 

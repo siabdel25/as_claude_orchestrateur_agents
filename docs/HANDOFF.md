@@ -1,6 +1,6 @@
 # HANDOFF — Harness
 
-_Dernière mise à jour : 2026-12-02, semaine 4 terminée (ComfyUI réel sur l'hôte)._
+_Dernière mise à jour : 2026-12-02, semaine 4 terminée (ComfyUI sur l'hôte : image, vidéo, musique)._
 
 ## Où on en est
 
@@ -9,6 +9,9 @@ _Dernière mise à jour : 2026-12-02, semaine 4 terminée (ComfyUI réel sur l'h
   écoute 127.0.0.1 et 172.17.0.1 (pont Docker). Z-Image-Turbo int8 téléchargé (11,3 Go, tailles vérifiées).
   Vérifié : image générée en ~35 s via le connecteur, puis mission image + texte sous Docker (file `gpu`),
   Ollama déchargé avant ComfyUI et ComfyUI libéré (190 Mo restants) avant Ollama.
+- Vidéo (Wan 2.2 TI2V 5B, ~16 min par clip de 5 s) et musique (ACE-Step 1.5, ~6 s pour 30 s) installées et testées
+  réellement après que l'utilisateur a libéré de l'espace (26 Go libres sur /home ensuite). Limite : pilote NVIDIA 550
+  trop ancien pour les noyaux CUDA de `comfy_kitchen` → codes audio d'ACE-Step désactivés (voir TODO, problèmes connus).
 - **Huit points A1–A8 attendent toujours l'arbitrage de l'utilisateur** (`docs/TODO.md`). Ne pas toucher au code qu'ils concernent avant sa réponse.
 
 ## Prochaine étape précise
@@ -17,8 +20,8 @@ _Dernière mise à jour : 2026-12-02, semaine 4 terminée (ComfyUI réel sur l'h
 2. Semaine 5, P1 — domaine Documents de bout en bout : dépôt de PDF (interface, API, `run_mission --input`),
    outils PyMuPDF / OCRmyPDF, modèle local de compréhension (glm-ocr ou minicpm-v4.5, déjà installés), relecture
    par Claude, livrable dans `output/`.
-3. Vidéo (Wan 2.2 TI2V 5B, 16,9 Go) et musique (ACE-Step 1.5, 9,3 Go) : **reportés par l'utilisateur** (espace
-   insuffisant, il a choisi de ne rien libérer). Ne pas les télécharger sans nouvelle demande ; options notées dans `docs/TODO.md`.
+3. Suggérer à l'utilisateur la mise à jour du pilote NVIDIA (≥ 570) pour réactiver `generate_audio_codes` dans
+   `ace-step-music.json` (meilleure musique) ; c'est une action `sudo` sur l'hôte, à lui de la faire.
 
 ## Décisions et raisons
 
@@ -58,6 +61,10 @@ _Dernière mise à jour : 2026-12-02, semaine 4 terminée (ComfyUI réel sur l'h
   docker0 n'existe pas encore au démarrage (`Restart=on-failure`).
 - **Z-Image-Turbo en int8** (template officiel `image_z_image_turbo_int8`) plutôt que bf16 : 11,3 Go au lieu de 19 Go,
   diffusion 5,8 Go + encodeur 5,3 Go chargés l'un après l'autre sur 12 Go ; nvfp4 exclu (cartes Blackwell uniquement).
+- **Pour ComfyUI, seule la consigne est transmise** (pas le prompt système de l'agent) : c'est la *description* des agents
+  média, lue par le planificateur, qui demande des consignes en anglais.
+- **Workflows vidéo et musique repris des templates officiels** (`video_wan2_2_5B_ti2v`, `audio_ace_step_1_5_split`),
+  convertis au format API ; musique ramenée de 120 s à 30 s pour la vitesse.
 - **Pas de sous-agents** jusqu'ici : les tâches restaient séquentielles et le coût de relance de contexte dépassait le gain.
 
 ## Pièges rencontrés (à ne pas réintroduire)
