@@ -27,10 +27,26 @@ frontend/   Vue 3 + Vite + Bootstrap, servi par Nginx (proxy /api, /admin, /ws)
   (n'autorisez que le réseau local / les réseaux Docker).
 - Modèles locaux utilisés par défaut : `ollama pull qwen3.5:9b` et `ollama pull qwen2.5-coder:14b`.
 
+## Authentification
+
+Connexion obligatoire pour l'interface et l'API (cahier, priorité 2) :
+
+- **Premier administrateur** : `HARNESS_ADMIN_USER` / `HARNESS_ADMIN_PASSWORD` (12 caractères minimum) dans `.env`,
+  créé au premier démarrage (`manage.py ensure_admin`) ; les missions sans propriétaire lui sont attribuées.
+  Autres comptes : interface d'administration Django (`/admin`) ou `manage.py createsuperuser`.
+- **Interface** : page de connexion, session (cookie HttpOnly, 12 h) protégée par CSRF ; essais limités (`LOGIN_THROTTLE`, 10/min).
+- **API et scripts** : jeton par utilisateur (`POST /api/auth/token/` une fois connecté ; `DELETE` le révoque),
+  en-tête `Authorization: Token <jeton>`. Sur le serveur, `run_mission --user <identifiant>` (défaut : premier administrateur).
+- **Droits** : chacun ne voit que ses missions (sous-tâches, journal, fichiers, flux WebSocket compris) ;
+  les administrateurs voient tout et sont seuls à modifier paniers, domaines, agents et réglages
+  (lecture autorisée à tous pour les listes de l'interface) ; tout utilisateur peut créer un client.
+- **Réseau** : interface prévue pour le réseau local uniquement ; accès distant éventuel par VPN, jamais exposée
+  directement sur Internet (pas de HTTPS dans cette pile).
+
 ## Lancer avec Docker
 
 ```bash
-cp .env.example .env      # puis renseigner ANTHROPIC_API_KEY, OPENROUTER_API_KEY, mots de passe
+cp .env.example .env      # puis renseigner ANTHROPIC_API_KEY, OPENROUTER_API_KEY, HARNESS_ADMIN_PASSWORD, mots de passe
 docker compose up -d --build
 ```
 
@@ -213,7 +229,10 @@ dont le taux de correction demandé par Claude, pour ajuster le routage.
 | POST | `/api/missions/{id}/replan/` | redemander un plan |
 | PATCH | `/api/subtasks/{id}/` | forcer un modèle, modifier consigne / type / sensibilité (avant lancement) |
 | GET/POST/PATCH/DELETE | `/api/models/` | gérer les paniers de modèles |
-| GET | `/api/dashboard/` | compteurs, missions actives, dépenses du jour, état du GPU |
+| GET | `/api/auth/csrf/` · `/api/auth/me/` | cookie CSRF ; utilisateur connecté (`is_admin`) |
+| POST | `/api/auth/login/` · `/api/auth/logout/` | connexion (CSRF exigé, essais limités) ; déconnexion |
+| POST/DELETE | `/api/auth/token/` | créer / révoquer son jeton d'API |
+| GET | `/api/dashboard/` | compteurs, missions actives, dépenses du jour (les siennes ; tout pour un admin), état du GPU |
 | WS | `/ws/missions/{id}/` | flux en direct : événements `subtask` et `mission` |
 | PATCH | `/api/missions/{id}/` | modifier le budget |
 | POST | `/api/missions/{id}/retry_failed/` | relancer les sous-tâches en échec ou bloquées |

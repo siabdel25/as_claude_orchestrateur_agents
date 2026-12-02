@@ -8,7 +8,6 @@ from pathlib import Path
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
-from rest_framework.test import APIClient
 
 from orchestrator import artifacts, missionfiles, router, services, tasks, tools
 from orchestrator.connectors import ConnectorError
@@ -21,9 +20,6 @@ REPO = Path(__file__).resolve().parents[2] / "config"
 INVOICE = ["Facture FA-2026-042", "Client : Dupont SARL", "Total TTC : 1 234,56 EUR"]
 
 
-@pytest.fixture
-def api():
-    return APIClient()
 
 
 @pytest.fixture

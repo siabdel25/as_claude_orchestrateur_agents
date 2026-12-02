@@ -5,7 +5,6 @@ from decimal import Decimal
 
 import pytest
 import yaml
-from rest_framework.test import APIClient
 
 from orchestrator import routing_config, services, stats
 from orchestrator.calllog import MASK, logged_call, redact
@@ -26,9 +25,6 @@ baskets:
 """
 
 
-@pytest.fixture
-def api():
-    return APIClient()
 
 
 def touch(path):

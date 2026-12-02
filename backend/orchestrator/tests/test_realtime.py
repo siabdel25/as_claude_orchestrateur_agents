@@ -8,9 +8,29 @@ from orchestrator import notify, services
 from orchestrator.models import MissionStatus, SubTaskStatus
 
 
-async def connect(mission_id):
-    comm = WebsocketCommunicator(application, f"/ws/missions/{mission_id}/", headers=[(b"origin", b"http://localhost")])
-    connected, _ = await comm.connect()
+def session_cookie(user):
+    from django.test import Client
+
+    c = Client()
+    c.force_login(user)
+    return f"sessionid={c.cookies['sessionid'].value}".encode()
+
+
+async def open_ws(mission_id, user=None):
+    headers = [(b"origin", b"http://localhost")]
+    if user is not None:
+        headers.append((b"cookie", await sync_to_async(session_cookie)(user)))
+    comm = WebsocketCommunicator(application, f"/ws/missions/{mission_id}/", headers=headers)
+    connected, code = await comm.connect()
+    return comm, connected, code
+
+
+async def connect(mission_id, user=None):
+    from django.contrib.auth import get_user_model
+
+    if user is None:
+        user = await sync_to_async(lambda: get_user_model().objects.filter(is_superuser=True).first())()
+    comm, connected, _ = await open_ws(mission_id, user)
     assert connected
     return comm
 
@@ -45,10 +65,23 @@ async def test_websocket_mission_reload_after_plan(baskets, mission, llm):
 
 @pytest.mark.django_db(transaction=True)
 async def test_other_missions_not_received(baskets, mission, make_subtask):
-    comm = await connect(mission.pk + 1)
+    other = await sync_to_async(type(mission).objects.create)(prompt="autre", owner_id=mission.owner_id)
+    comm = await connect(other.pk)
     st = await sync_to_async(make_subtask)()
     await sync_to_async(notify.push_subtask)(st.pk)
     assert await comm.receive_nothing(timeout=0.2)
+    await comm.disconnect()
+
+
+@pytest.mark.django_db(transaction=True)
+async def test_websocket_requires_session_and_ownership(mission, user):
+    comm, connected, code = await open_ws(mission.pk)  # sans session
+    assert not connected and code == 4403
+    comm, connected, code = await open_ws(mission.pk, user)  # mission d'un autre utilisateur
+    assert not connected and code == 4403
+    await sync_to_async(lambda: type(mission).objects.filter(pk=mission.pk).update(owner=user))()
+    comm, connected, _ = await open_ws(mission.pk, user)  # sa propre mission
+    assert connected
     await comm.disconnect()
 
 

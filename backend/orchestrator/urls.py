@@ -13,6 +13,7 @@ from .api import (
     StatsView,
     SubTaskViewSet,
 )
+from .auth_api import CsrfView, LoginView, LogoutView, MeView, TokenView
 
 router = DefaultRouter()
 router.register("missions", MissionViewSet)
@@ -24,6 +25,11 @@ router.register("clients", ClientViewSet)
 router.register("domains", DomainViewSet)
 
 urlpatterns = [
+    path("auth/csrf/", CsrfView.as_view(), name="auth-csrf"),
+    path("auth/me/", MeView.as_view(), name="auth-me"),
+    path("auth/login/", LoginView.as_view(), name="auth-login"),
+    path("auth/logout/", LogoutView.as_view(), name="auth-logout"),
+    path("auth/token/", TokenView.as_view(), name="auth-token"),
     path("dashboard/", DashboardView.as_view(), name="dashboard"),
     path("stats/", StatsView.as_view(), name="stats"),
     path("routing/", RoutingView.as_view(), name="routing"),

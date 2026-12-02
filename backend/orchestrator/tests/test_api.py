@@ -1,15 +1,9 @@
 import pytest
-from rest_framework.test import APIClient
 
 from orchestrator import tasks
 from orchestrator.models import Mission, MissionStatus, SubTaskStatus
 
 from .test_services import OK, PLAN
-
-
-@pytest.fixture
-def api():
-    return APIClient()
 
 
 @pytest.mark.django_db(transaction=True)

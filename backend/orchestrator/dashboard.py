@@ -44,24 +44,29 @@ def comfy_state():
     return {"status": "ok", "vram_total_mb": total // 2**20, "vram_free_mb": free // 2**20}
 
 
-def spent_today():
-    """Dépense du jour par panier, d'après le journal des appels (depuis minuit, heure locale)."""
+def spent_today(user=None):
+    """Dépense du jour par panier, d'après le journal des appels (depuis minuit, heure locale) ; `user` : ses missions."""
     start = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
     by_basket = {b.value: Decimal(0) for b in Basket}
-    for row in CallLog.objects.filter(created_at__gte=start).values("basket").annotate(s=Sum("cost_usd")):
+    logs = CallLog.objects.filter(created_at__gte=start)
+    if user is not None:
+        logs = logs.filter(mission__owner=user)
+    for row in logs.values("basket").annotate(s=Sum("cost_usd")):
         by_basket[row["basket"]] += row["s"] or Decimal(0)
     total = sum(by_basket.values(), Decimal(0))
     return {k: money(v) for k, v in by_basket.items()} | {"total": money(total)}
 
 
-def dashboard():
-    counts = dict(Mission.objects.values_list("status").annotate(n=Count("id")).values_list("status", "n"))
+def dashboard(user=None):
+    """Vue d'ensemble ; `user` (non administrateur) : limitée à ses missions. L'état du GPU est commun."""
+    missions = Mission.objects.all() if user is None else Mission.objects.filter(owner=user)
+    counts = dict(missions.values_list("status").annotate(n=Count("id")).values_list("status", "n"))
     active = [
         {"id": m.pk, "prompt": m.prompt[:200], "status": m.status, "spent_usd": money(mission_spent(m)),
          "budget_usd": str(m.budget_usd), "subtasks": m.subtasks.count(),
          "done": m.subtasks.filter(status="done").count()}
-        for m in Mission.objects.filter(status__in=ACTIVE).prefetch_related("subtasks")[:20]
+        for m in missions.filter(status__in=ACTIVE).prefetch_related("subtasks")[:20]
     ]
     gpu = gpu_state()
     gpu["comfy"] = comfy_state()
-    return {"counts": counts, "active": active, "spent_today": spent_today(), "gpu": gpu}
+    return {"counts": counts, "active": active, "spent_today": spent_today(user), "gpu": gpu}

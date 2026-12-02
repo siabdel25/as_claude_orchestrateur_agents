@@ -96,12 +96,14 @@ Mis à jour à chaque étape terminée et inclus dans chaque commit. Voir aussi 
 - [x] Liste des outils fournie au planificateur, à choisir en priorité pour les étapes mécaniques
 - [ ] Suggestion d'un paquet Python par Claude, installation validée par l'utilisateur ⚠ A5
 
-### Authentification (P2) ⚠ A8
-- [ ] Connexion identifiant + mot de passe (authentification Django), obligatoire pour l'interface et l'API
-- [ ] Sessions pour l'interface Vue, jeton pour l'API et la ligne de commande
-- [ ] Missions visibles par leur seul propriétaire ; rôle administrateur pour paniers, domaines et réglages
-- [ ] WebSocket : connexion refusée sans session, et seulement pour les missions de l'utilisateur
-- [ ] Interface en réseau local uniquement ; accès distant via VPN, jamais exposée sur Internet (documentation)
+### Authentification (P2) — fait (commit « P2 : authentification »)
+- [x] Connexion identifiant + mot de passe (authentification Django), obligatoire pour l'interface et l'API ; essais limités (10/min)
+- [x] Sessions pour l'interface Vue (CSRF), jeton DRF pour l'API ; `run_mission --user` sur le serveur
+- [x] Missions visibles par leur seul propriétaire (sous-tâches, journal, fichiers, tableau de bord) ; administrateurs : paniers, domaines, agents, réglages
+- [x] WebSocket : refusé sans session (code 4403) et limité aux missions de l'utilisateur
+- [x] Premier administrateur depuis `.env` (`ensure_admin`), missions existantes attribuées ; page de connexion, menu selon le rôle
+- [x] Interface en réseau local uniquement ; accès distant via VPN (documenté dans le README)
+- [x] Interface /admin stylée en production (WhiteNoise + `collectstatic`)
 
 ### Missions de référence (P2)
 - [ ] Jeu de missions types par domaine : fichiers d'entrée fixes et résultat attendu (ex. 5 factures PDF et champs à extraire)
@@ -124,7 +126,7 @@ Mis à jour à chaque étape terminée et inclus dans chaque commit. Voir aussi 
 
 ## Problèmes connus
 - Port 8080 occupé sur cette machine par `as_shoppy_frm_v2-nginx-1` : régler `WEB_PORT` dans `.env` (testé sur 8095).
-- API sans authentification : acceptable en réseau local uniquement — prévue en semaine 5 (P2, A8).
+- Pas de HTTPS dans la pile : réseau local uniquement (ou VPN). Les cookies de session ne sont pas marqués `Secure`.
 - Aucun appel réel à Claude ni à OpenRouter testé (pas de clés) ; tout est simulé dans les tests.
 - `run` lance toutes les sous-tâches sans attendre leurs dépendances (prévu semaine 4) ; la ligne de commande respecte l'ordre.
 - Le budget est vérifié avant chaque appel : un seul appel peut le dépasser légèrement.
@@ -137,7 +139,6 @@ Mis à jour à chaque étape terminée et inclus dans chaque commit. Voir aussi 
 - Résultats ComfyUI validés sans relecture par Claude (pas de texte à relire) ; validation visuelle par Claude prévue avec le domaine Visuels produits (P3).
 - Avant un job ComfyUI, tous les modèles Ollama chargés sont déchargés, y compris ceux d'autres applications de l'hôte.
 - Espace de fichiers : client « default » en attendant les clients (semaine 5, A6).
-- Admin Django sans styles en production (fichiers statiques non servis).
 - Statut « rejetée » prévu (F5) mais pas encore réglable à la main.
 - Sans clé Claude, aucune mission Documents n'arrive jusqu'aux livrables (relecture impossible) : les outils et modèles locaux fonctionnent (vérifié), la publication dans output/ n'a été vérifiée qu'en test automatisé.
 - Le domaine « Documents » préfère glm-ocr (OCR) dans le panier local ; pour l'extraction JSON, c'est l'agent `extractor` (qwen3.5:9b) qui passe en premier. Ajuster si besoin dans la page Domaines.

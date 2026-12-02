@@ -14,3 +14,4 @@ channels-redis==4.3.0
 pdfplumber==0.11.11
 pypdfium2==5.15.2
 ocrmypdf==17.14.2
+whitenoise==6.12.0

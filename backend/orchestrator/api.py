@@ -21,6 +21,7 @@ from rest_framework.views import APIView
 
 from . import artifacts, dashboard, missionfiles, notify, routing_config, services, stats, tasks
 from .models import Agent, AIModel, CallLog, Client, Domain, Mission, MissionStatus, SubTask, SubTaskStatus
+from .permissions import ClientPermission, IsAdminOrReadOnly, is_admin
 from .serializers import (
     AgentSerializer,
     AIModelSerializer,
@@ -80,7 +81,8 @@ class MissionViewSet(viewsets.ModelViewSet):
     parser_classes = [JSONParser, MultiPartParser, FormParser]
 
     def get_queryset(self):
-        return super().get_queryset().annotate(spent=_spent_subquery()).order_by("-created_at")
+        qs = super().get_queryset().annotate(spent=_spent_subquery()).order_by("-created_at")
+        return qs if is_admin(self.request.user) else qs.filter(owner=self.request.user)
 
     def create(self, request, *args, **kwargs):
         uploaded = request.FILES.getlist("files")
@@ -92,6 +94,7 @@ class MissionViewSet(viewsets.ModelViewSet):
             extra["budget_usd"] = routing_config.read()["budget"]["default_mission_usd"]
         if not serializer.validated_data.get("client"):
             extra["client"] = default_client()
+        extra["owner"] = request.user
         try:
             with transaction.atomic():
                 m = serializer.save(**extra)
@@ -197,6 +200,8 @@ class SubTaskViewSet(mixins.RetrieveModelMixin, mixins.UpdateModelMixin, mixins.
 
     def get_queryset(self):
         qs = super().get_queryset()
+        if not is_admin(self.request.user):
+            qs = qs.filter(mission__owner=self.request.user)
         mission = self.request.query_params.get("mission")
         return qs.filter(mission_id=mission) if mission else qs
 
@@ -216,6 +221,7 @@ class AIModelViewSet(viewsets.ModelViewSet):
 
     queryset = AIModel.objects.all()
     serializer_class = AIModelSerializer
+    permission_classes = [IsAdminOrReadOnly]
 
     def _export(self):
         try:
@@ -242,6 +248,7 @@ class AIModelViewSet(viewsets.ModelViewSet):
 class ClientViewSet(viewsets.ModelViewSet):
     queryset = Client.objects.all()
     serializer_class = ClientSerializer
+    permission_classes = [ClientPermission]
 
     def perform_create(self, serializer):
         name = serializer.validated_data.get("name", "")
@@ -253,6 +260,7 @@ class DomainViewSet(viewsets.ModelViewSet):
 
     queryset = Domain.objects.prefetch_related("agents", "preferred__model")
     serializer_class = DomainSerializer
+    permission_classes = [IsAdminOrReadOnly]
 
 
 class AgentViewSet(viewsets.ModelViewSet):
@@ -260,10 +268,13 @@ class AgentViewSet(viewsets.ModelViewSet):
 
     queryset = Agent.objects.select_related("default_model")
     serializer_class = AgentSerializer
+    permission_classes = [IsAdminOrReadOnly]
 
 
 class RoutingView(APIView):
     """Règles de routage, ordre de repli et budget par défaut (lus et écrits dans routing.yaml)."""
+
+    permission_classes = [IsAdminOrReadOnly]
 
     def _payload(self):
         cfg = routing_config.read()
@@ -329,6 +340,8 @@ class CallLogViewSet(viewsets.ReadOnlyModelViewSet):
 
     def get_queryset(self):
         qs = super().get_queryset()
+        if not is_admin(self.request.user):
+            qs = qs.filter(mission__owner=self.request.user)
         p = self.request.query_params
         if p.get("mission"):
             qs = qs.filter(mission_id=p["mission"])
@@ -386,7 +399,7 @@ class CallLogViewSet(viewsets.ReadOnlyModelViewSet):
 
 class DashboardView(APIView):
     def get(self, request):
-        return Response(dashboard.dashboard())
+        return Response(dashboard.dashboard(None if is_admin(request.user) else request.user))
 
 
 class StatsView(APIView):

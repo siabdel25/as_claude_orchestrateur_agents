@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from django.conf import settings
 from django.db import models
 
 
@@ -54,6 +55,9 @@ class MissionStatus(models.TextChoices):
 
 
 class Mission(models.Model):
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="missions"
+    )
     client = models.ForeignKey(Client, null=True, blank=True, on_delete=models.PROTECT, related_name="missions")
     domain = models.ForeignKey("Domain", null=True, blank=True, on_delete=models.PROTECT, related_name="missions")
     prompt = models.TextField()

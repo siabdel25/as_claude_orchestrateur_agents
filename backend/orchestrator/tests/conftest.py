@@ -41,6 +41,30 @@ def isolated_artifacts(tmp_path, settings):
 
 
 @pytest.fixture
+def admin_user(db):
+    from django.contrib.auth import get_user_model
+
+    return get_user_model().objects.create_superuser("admin", password="motdepasse-admin-123")
+
+
+@pytest.fixture
+def user(db):
+    from django.contrib.auth import get_user_model
+
+    return get_user_model().objects.create_user("alice", password="motdepasse-alice-123")
+
+
+@pytest.fixture
+def api(admin_user):
+    """Client API connecté en administrateur (voit tout, peut tout modifier)."""
+    from rest_framework.test import APIClient
+
+    client = APIClient()
+    client.force_authenticate(admin_user)
+    return client
+
+
+@pytest.fixture
 def baskets(db):
     return {
         "claude": AIModel.objects.create(name="claude-opus-5-5", basket="claude", cost_in=4, cost_out=20, priority=10),
@@ -50,8 +74,8 @@ def baskets(db):
 
 
 @pytest.fixture
-def mission(db):
-    return Mission.objects.create(prompt="Écris une fonction slugify et ses tests", budget_usd=1)
+def mission(admin_user):
+    return Mission.objects.create(prompt="Écris une fonction slugify et ses tests", budget_usd=1, owner=admin_user)
 
 
 @pytest.fixture

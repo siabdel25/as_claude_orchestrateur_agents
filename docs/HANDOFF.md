@@ -1,6 +1,6 @@
 # HANDOFF — Harness
 
-_Dernière mise à jour : 2026-12-02, semaine 5 — priorité 1 (domaine Documents) faite._
+_Dernière mise à jour : 2026-12-02, semaine 5 — P1 (Documents) et P2 authentification faites._
 
 ## Où on en est
 
@@ -12,17 +12,17 @@ _Dernière mise à jour : 2026-12-02, semaine 5 — priorité 1 (domaine Documen
   fichiers par zone), CLI `--input`. Testé réellement sous Docker : 2 factures (native, scannée) → outils + glm-ocr +
   qwen3.5:9b → JSON exact. Tests : 203 pytest, 27 Vitest.
 - Défaut trouvé à l'essai réel et corrigé : le modèle préféré de l'agent passait avant les outils.
+- **P2 — Authentification faite** : session + CSRF (interface), jeton (API), missions privées, configuration réservée
+  aux admins, WebSocket protégé, `ensure_admin` au démarrage, page de connexion, /admin stylée (WhiteNoise).
+  Vérifié sous Docker avec un admin et une utilisatrice ; comptes de test supprimés ensuite (l'admin sera créé depuis
+  le `.env` de l'utilisateur). Tests : 222 pytest, 31 Vitest.
 
 ## Prochaine étape précise
 
-1. **P2 — Authentification** (cahier, A8) : connexion Django ; sessions pour l'interface Vue (page de connexion, CSRF),
-   jeton DRF pour l'API et la ligne de commande ; missions visibles par leur seul propriétaire (champ `owner`,
-   missions existantes → premier administrateur) ; administrateur pour paniers, domaines, agents, réglages ;
-   WebSocket refusé sans session et limité aux missions de l'utilisateur. Revoir tous les tests (client authentifié).
-2. **P2 — Missions de référence** : jeu de missions par domaine (Documents : factures + champs attendus),
+1. **P2 — Missions de référence** : jeu de missions par domaine (Documents : factures + champs attendus),
    `run_benchmark <domaine>`, score (comparaison au résultat attendu, notée par Claude pour le texte libre), coût, durée,
    corrections, historique.
-3. Puis P3 : domaines Visuels produits (ComfyUI, rembg, Pillow, validation visuelle par Claude) et Code.
+2. Puis P3 : domaines Visuels produits (ComfyUI, rembg, Pillow, validation visuelle par Claude) et Code.
 
 ## Décisions et raisons
 
@@ -74,6 +74,10 @@ _Dernière mise à jour : 2026-12-02, semaine 5 — priorité 1 (domaine Documen
   (absents de l'hôte : en dev, `pdf_ocr` échoue proprement et le routeur passe au modèle de vision).
 - **Sorties JSON** : format imposé via `format` (Ollama) et structured outputs (Claude) ; OpenRouter sans contrainte ;
   repli texte (le texte entier devient le fichier attendu s'il n'y en a qu'un).
+- **Authentification** : `SessionAuthentication` + `TokenAuthentication` DRF, `IsAuthenticated` par défaut ;
+  `IsAdminOrReadOnly` pour la configuration (lecture nécessaire aux listes de l'interface) ; filtrage par `owner`
+  dans chaque vue (un admin voit tout). Connexion protégée par `csrf_protect` même sans session. Les tests utilisent
+  la fixture `api` (admin authentifié) de `conftest.py` ; les tests WebSocket passent un vrai cookie de session.
 - **Pas de sous-agents** jusqu'ici : les tâches restaient séquentielles et le coût de relance de contexte dépassait le gain.
 
 ## Pièges rencontrés (à ne pas réintroduire)

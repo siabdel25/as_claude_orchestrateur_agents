@@ -8,6 +8,7 @@ import shutil
 from decimal import Decimal
 from pathlib import Path
 
+from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
 
 from orchestrator import artifacts, services
@@ -27,9 +28,10 @@ class Command(BaseCommand):
         parser.add_argument("--input", help="Fichier ou dossier de fichiers à joindre (copiés dans input/)")
         parser.add_argument("--domain", help="Domaine métier (slug), ex. documents")
         parser.add_argument("--client", default="default", help="Client (slug, créé s'il n'existe pas)")
+        parser.add_argument("--user", help="Propriétaire de la mission (défaut : premier administrateur)")
 
     def handle(self, prompt=None, id=None, budget=None, yes=False, plan_only=False, input=None, domain=None,
-               client="default", **_):
+               client="default", user=None, **_):
         if id:
             try:
                 mission = Mission.objects.get(pk=id)
@@ -43,7 +45,8 @@ class Command(BaseCommand):
                     raise CommandError(f"Domaine inconnu ou inactif : {domain}")
             cli, _ = Client.objects.get_or_create(slug=client, defaults={"name": client})
             sources = self._inputs(input)
-            mission = Mission.objects.create(prompt=prompt, budget_usd=budget, domain=dom, client=cli)
+            mission = Mission.objects.create(prompt=prompt, budget_usd=budget, domain=dom, client=cli,
+                                             owner=self._owner(user))
             target = artifacts.area(mission.pk, "input")
             for src in sources:
                 shutil.copy2(src, artifacts.unique_name(target, src.name))
@@ -90,6 +93,16 @@ class Command(BaseCommand):
             f"\nMission {mission.pk} : {mission.status} · dépense {mission_spent(mission):.4f} $ "
             f"(dont Claude plan/relecture {mission.claude_cost:.4f} $)"
         )
+
+    @staticmethod
+    def _owner(username):
+        User = get_user_model()
+        if username:
+            owner = User.objects.filter(username=username).first()
+            if owner is None:
+                raise CommandError(f"Utilisateur inconnu : {username}")
+            return owner
+        return User.objects.filter(is_superuser=True).order_by("id").first()
 
     @staticmethod
     def _inputs(path):

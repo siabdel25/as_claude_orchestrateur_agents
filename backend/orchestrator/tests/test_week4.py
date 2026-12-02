@@ -8,7 +8,6 @@ import httpx
 import pytest
 from django.conf import settings as dj_settings
 from django.core.management import CommandError, call_command
-from rest_framework.test import APIClient
 
 from orchestrator import agents, artifacts, prompts, router, services, tasks
 from orchestrator.connectors import ConnectorError, comfy, gpu
@@ -20,9 +19,6 @@ from .test_services import OK
 REPO_AGENTS = Path(__file__).resolve().parents[2] / "config" / "agents"
 
 
-@pytest.fixture
-def api():
-    return APIClient()
 
 
 @pytest.fixture

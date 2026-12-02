@@ -1,7 +1,6 @@
 from decimal import Decimal
 
 import httpx
-from rest_framework.test import APIClient
 
 from orchestrator import dashboard
 from orchestrator.models import MissionStatus
@@ -28,7 +27,7 @@ def test_gpu_state_when_ollama_down(mocker):
     assert state["ollama"] == "unreachable" and state["loaded"] == []
 
 
-def test_dashboard_endpoint(baskets, mission, make_subtask, mocker):
+def test_dashboard_endpoint(api, baskets, mission, make_subtask, mocker):
     from datetime import timedelta
 
     from django.utils import timezone
@@ -51,7 +50,7 @@ def test_dashboard_endpoint(baskets, mission, make_subtask, mocker):
     old = call(baskets["cloud"], "9")
     CallLog.objects.filter(pk=old.pk).update(created_at=timezone.now() - timedelta(days=2))
 
-    data = APIClient().get("/api/dashboard/").json()
+    data = api.get("/api/dashboard/").json()
     assert data["counts"] == {"running": 1}
     assert data["spent_today"] == {"claude": "0.500000", "cloud": "0.250000", "local": "0.000000", "tool": "0.000000",
                                    "total": "0.750000"}

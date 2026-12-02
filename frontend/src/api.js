@@ -1,6 +1,30 @@
 import axios from "axios";
 
-export const http = axios.create({ baseURL: "/api/" });
+export const http = axios.create({
+  baseURL: "/api/",
+  // Session Django : le jeton CSRF (cookie csrftoken) est renvoyé dans l'en-tête attendu par Django.
+  xsrfCookieName: "csrftoken",
+  xsrfHeaderName: "X-CSRFToken",
+  withXSRFToken: true,
+});
+
+/** Appelé quand l'API refuse faute de connexion (session expirée) : défini par main.js (redirection). */
+let onUnauthenticated = () => {};
+export function setUnauthenticatedHandler(fn) {
+  onUnauthenticated = fn;
+}
+http.interceptors.response.use(
+  (r) => r,
+  (err) => {
+    const status = err?.response?.status;
+    const detail = String(err?.response?.data?.detail || "");
+    const url = String(err?.config?.url || "");
+    if ((status === 401 || (status === 403 && /authentification/i.test(detail))) && !url.startsWith("auth/")) {
+      onUnauthenticated();
+    }
+    return Promise.reject(err);
+  },
+);
 
 export function errorMessage(err) {
   const data = err?.response?.data;
