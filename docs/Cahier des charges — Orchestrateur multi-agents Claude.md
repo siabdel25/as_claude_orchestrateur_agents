@@ -37,6 +37,74 @@ Le routeur classe chaque modèle dans un panier et choisit d'abord le moins coû
 
 La liste des modèles de chaque panier est éditable dans l'interface et dans le fichier YAML du routeur. En cas d'échec, le routeur remonte d'un panier : local, puis cloud économique, puis Claude.
 
+### Domaines métier
+
+Chaque mission appartient à un client et à un domaine. Le domaine fixe la boîte à outils : Claude ne planifie qu'avec les agents et modèles de ce domaine.
+
+Un domaine contient :
+
+- ses agents spécialisés (rôle + prompt système) ;
+- dans chaque panier, ses petits modèles légers spécialisés, classés par préférence ;
+- ses règles de routage et de confidentialité, qui priment sur `routing.yaml` ;
+- ses workflows (ComfyUI, extraction, etc.) et ses modèles de mission prêts à l'emploi.
+
+| Domaine | Exemple de besoin | Panier local | Panier cloud | Règle clé |
+| --- | --- | --- | --- | --- |
+| Documents | Scanner et extraire des PDF clients | Modèle de vision et OCR léger (Ollama) | Modèle à grand contexte pour les gros dossiers | Données client : local uniquement |
+| Visuels produits | Images produits pour un site e-commerce | ComfyUI : détourage, fond blanc, mise en scène | Génération d'images haut de gamme si besoin | Validation visuelle par Claude avant livraison |
+| Code | Modules, tests, revue | Qwen3 8B / 14B | DeepSeek, GLM pour le front et les gros contextes | Relecture finale par Claude |
+
+Le choix précis des modèles par domaine reste à arrêter et à tester sur la RTX 3060.
+
+Modèles de données à ajouter : `Client`, `Domain` (lié aux agents, aux modèles par panier avec un ordre de préférence, et aux règles), et un champ `domain` sur `Mission`. Dans l'interface : un sélecteur client et domaine à la création de mission, et une page de gestion des domaines.
+
+### Entrées et sorties de fichiers
+
+Chaque mission a son propre espace de travail sur disque, que le harness lit et écrit à la place des agents.
+
+- **Portes d'entrée** : interface web (texte + dépôt de fichiers), commande `run_mission` dans le terminal (avec `--input <dossier>`), API DRF.
+- **Arborescence par mission** : `artifacts/<client>/<mission_id>/input/` (fichiers fournis), `work/` (fichiers intermédiaires des sous-tâches), `output/` (livrables validés par Claude).
+- **Lecture** : le harness convertit les fichiers avant de les passer aux modèles — PDF en texte ou en images de pages pour un modèle de vision, images transmises telles quelles, gros documents découpés en morceaux.
+- **Écriture** : un agent renvoie son résultat en JSON avec, si besoin, une liste de fichiers à créer ; le harness les écrit dans `work/`, jamais en dehors de l'espace de la mission.
+- **Plan** : chaque sous-tâche indique ses fichiers d'entrée et de sortie attendus, pour que Claude puisse les relier entre sous-tâches.
+- **Interface** : la vue mission liste les fichiers d'entrée et de sortie, avec aperçu et téléchargement ; le livrable final peut être récupéré en archive zip.
+- **Sécurité** : chemins vérifiés (pas de sortie du dossier de mission), fichiers clients jamais envoyés au panier cloud quand le domaine l'interdit.
+
+### Découverte et installation des modèles locaux
+
+Claude propose, l'utilisateur décide : aucun modèle n'est téléchargé sans un clic de validation.
+
+1. Sur la page d'un domaine, l'utilisateur décrit le besoin (ex. « OCR de factures PDF »).
+2. Le harness interroge l'API Hugging Face (modèles open weight au format GGUF) et la bibliothèque Ollama, filtrés par tâche, licence, taille et famille de modèles (Qwen, Llama, Mistral, Gemma…). Chaque domaine a ses familles préférées, réglables dans l'interface : leurs modèles sont classés en premier.
+3. Filtre matériel : seuls les modèles et quantifications qui tiennent dans 12 Go de VRAM sont gardés, avec une marge pour le contexte.
+4. Claude classe une courte liste de 3 à 5 modèles avec, pour chacun : usage, taille, quantification, licence, et pourquoi il convient au domaine.
+5. L'utilisateur clique sur **Télécharger** : le harness lance le téléchargement via l'API d'Ollama (`ollama pull`, ou `hf.co/<dépôt>:<quantification>` pour un GGUF Hugging Face), avec une barre de progression.
+6. Une fois installé, le modèle est ajouté au panier local du domaine, désactivé ; l'utilisateur l'active après un test rapide.
+
+Un seul serveur local, Ollama : pas de LM Studio en parallèle, pour ne pas partager les 12 Go de VRAM entre deux serveurs. La page des paniers permet aussi de supprimer un modèle et affiche l'espace disque utilisé.
+
+### Outils classiques (sans modèle d'IA)
+
+Une sous-tâche n'a pas toujours besoin d'un modèle : quand un outil Python ou système fait le travail, il passe en premier, avant même le panier local. C'est plus rapide, gratuit et sans erreur d'interprétation.
+
+| Domaine | Tâche | Outils possibles |
+| --- | --- | --- |
+| Documents | Extraire le texte d'un PDF natif | PyMuPDF, pdfplumber |
+| Documents | OCR d'un PDF scanné | OCRmyPDF, Tesseract |
+| Documents | Tableaux et mise en page | Docling, Camelot |
+| Visuels produits | Détourage, fond blanc | rembg, Pillow |
+| Visuels produits | Redimensionner, convertir, filigrane | Pillow, ImageMagick |
+| Vidéo | Découpe, conversion, extraction d'images | ffmpeg |
+| Code | Format, lint, tests | ruff, black, pytest |
+
+Fonctionnement :
+
+- Chaque outil est déclaré comme exécutant de type **outil** : une fonction Python avec ses entrées, sorties et le type de tâche couvert.
+- Il est rattaché à un ou plusieurs domaines, comme les agents et les modèles.
+- Claude voit la liste des outils du domaine quand il planifie, et les choisit en priorité pour les étapes mécaniques ; un modèle intervient seulement là où il faut comprendre ou rédiger.
+- Ordre de préférence du routeur : outil, puis local, puis cloud économique, puis Claude.
+- La découverte fonctionne comme pour les modèles : Claude peut suggérer un paquet Python adapté, et l'utilisateur valide son installation.
+
 ## 4. Exigences fonctionnelles
 
 - **F1 — Saisie d'une mission** : texte libre, pièces jointes, choix d'un dossier projet.

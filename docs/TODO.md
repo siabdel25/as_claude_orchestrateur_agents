@@ -43,6 +43,55 @@ Mis à jour à chaque étape terminée et inclus dans chaque commit. Voir aussi 
 - [ ] Exécution parallèle respectant `depends_on`, assemblage final par Claude (`role="assemble"`)
 - [ ] `docker compose up` complet avec ComfyUI
 
+## Semaine 5 — Domaines, fichiers, découverte de modèles, outils (ajouts du cahier du 2026-12-02)
+
+> Les points marqués ⚠ modifient du code déjà livré : ils attendent l'arbitrage de l'utilisateur
+> (voir « À arbitrer avant la semaine 5 » ci-dessous) avant toute modification du code.
+
+### Domaines métier
+- [ ] Modèles `Client` et `Domain` (agents, modèles par panier avec ordre de préférence, règles, workflows, modèles de mission prêts à l'emploi)
+- [ ] Champ `domain` (et client) sur `Mission` ⚠ A6
+- [ ] Interface : sélecteur client + domaine à la création de mission ; page de gestion des domaines
+- [ ] Modèles de mission prêts à l'emploi par domaine
+- [ ] Domaines de départ : Documents, Visuels produits, Code (choix des modèles à tester sur la RTX 3060)
+- [ ] Planification limitée aux agents, modèles et outils du domaine ⚠ A1
+- [ ] Règles de routage et de confidentialité du domaine prioritaires sur `routing.yaml` ⚠ A1, A2
+
+### Entrées et sorties de fichiers
+- [ ] Espace de travail par mission : `artifacts/<client>/<mission_id>/{input,work,output}/`, chemins vérifiés (aucune sortie du dossier)
+- [ ] Portes d'entrée : dépôt de fichiers dans l'interface et l'API DRF ; `run_mission --input <dossier>`
+- [ ] Lecture : PDF → texte ou images de pages (modèle de vision), images telles quelles, découpage des gros documents
+- [ ] Vue mission : liste des fichiers d'entrée et de sortie, aperçu, téléchargement, archive zip du livrable
+- [ ] Livrables validés par Claude copiés dans `output/`
+- [ ] Fichiers clients jamais envoyés au cloud quand le domaine l'interdit ⚠ A2
+- [ ] Plan : fichiers d'entrée et de sortie attendus par sous-tâche ⚠ A4
+- [ ] Résultat d'un agent en JSON avec liste de fichiers à créer dans `work/` ⚠ A4
+
+### Découverte et installation des modèles locaux
+- [ ] Recherche Hugging Face (GGUF) et bibliothèque Ollama, filtres tâche / licence / taille / famille ; familles préférées par domaine (réglables) ⚠ A7
+- [ ] Filtre matériel : modèles et quantifications tenant dans 12 Go de VRAM avec marge pour le contexte
+- [ ] Courte liste de 3 à 5 modèles classée par Claude (usage, taille, quantification, licence, justification)
+- [ ] Bouton « Télécharger » : `ollama pull` (ou `hf.co/<dépôt>:<quantification>`) via l'API Ollama, barre de progression ; rien sans clic
+- [ ] Modèle installé ajouté au panier local du domaine, désactivé ; activation après un test rapide
+- [ ] Page Paniers : suppression d'un modèle d'Ollama et espace disque utilisé
+- [ ] Un seul serveur local (Ollama), pas de LM Studio
+
+### Outils classiques (sans modèle d'IA)
+- [ ] Exécutant de type « outil » : fonction Python déclarée (entrées, sorties, type de tâche), rattachée à un ou plusieurs domaines ⚠ A3
+- [ ] Ordre du routeur : outil → local → cloud → Claude ⚠ A3
+- [ ] Outils de départ : PyMuPDF / pdfplumber, OCRmyPDF / Tesseract, Docling / Camelot, rembg / Pillow, ImageMagick, ffmpeg, ruff / black / pytest
+- [ ] Liste des outils du domaine fournie au planificateur, choisis en priorité pour les étapes mécaniques
+- [ ] Suggestion d'un paquet Python par Claude, installation validée par l'utilisateur ⚠ A5
+
+### À arbitrer avant la semaine 5 (modifient l'existant)
+- [ ] **A1 — Où vivent les domaines, et qui fait foi ?** Aujourd'hui `routing.yaml` fait foi pour les règles et les paniers (semaine 3). Les règles et les modèles par domaine « priment sur routing.yaml » et sont gérés dans une page : en base, en YAML (un fichier par domaine ?), ou les deux ? Impacte `routing_config.py`, `router.candidates`, le prompt du planificateur.
+- [ ] **A2 — « Données client : local uniquement » exclut-il aussi Claude ?** Décision actuelle (a) : « sensitive » interdit seulement OpenRouter, Claude reste autorisé (plan, relecture, reprise). Si un domaine interdit toute sortie de la machine, qui relit (relecture manuelle, ou relecture par un modèle local) ?
+- [ ] **A3 — L'outil devient-il un 4ᵉ panier ?** Impacte l'énumération `Basket`, l'ordre de repli par défaut, `routing.yaml`, la page Paniers, les statistiques, et le choix de file Celery (un outil GPU comme rembg doit-il passer par la file `gpu` ?).
+- [ ] **A4 — Format du plan et des résultats.** Ajouter les fichiers d'entrée / sortie au schéma du plan et passer le résultat des agents en JSON avec fichiers change `PLAN_SCHEMA`, le prompt exécutant et la lecture des résultats. Risque : les petits modèles locaux produisent un JSON peu fiable (prévoir un mode texte de repli ?).
+- [ ] **A5 — Installer des paquets Python depuis l'interface.** `pip install` à chaud dans un conteneur n'est ni reproductible ni sûr (dépendances non vérifiées, perdu au rebuild). Proposition : Claude suggère, l'utilisateur valide, le paquet est ajouté à `requirements-tools.txt` puis l'image est reconstruite.
+- [ ] **A6 — Client et domaine obligatoires ?** Les missions et l'API actuelles n'en ont pas. Proposition : champs facultatifs avec un domaine « Général » par défaut, pour ne rien casser.
+- [ ] **A7 — Recherche dans la bibliothèque Ollama.** Ollama n'offre pas d'API publique de recherche dans sa bibliothèque (seule l'API Hugging Face est documentée pour cela). Accepter de ne chercher que sur Hugging Face (GGUF installables via `hf.co/...`) ?
+
 ## Problèmes connus
 - Port 8080 occupé sur cette machine par `as_shoppy_frm_v2-nginx-1` : régler `WEB_PORT` dans `.env` (testé sur 8095).
 - API sans authentification : acceptable en réseau local uniquement.
@@ -53,6 +102,6 @@ Mis à jour à chaque étape terminée et inclus dans chaque commit. Voir aussi 
 - VRAM affichée : modèles Ollama seulement (ComfyUI en semaine 4).
 - Admin Django sans styles en production (fichiers statiques non servis).
 - Statut « rejetée » prévu (F5) mais pas encore réglable à la main.
-- `CLAUDE.md` cite `docs/cahier-des-charges.md`, mais le fichier s'appelle `docs/Cahier des charges — Orchestrateur multi-agents Claude.md` (renommer l'un ou l'autre).
+- `CLAUDE.md` (et la demande du 2026-12-02) citent `docs/cahier-des-charges.md`, mais le fichier s'appelle `docs/Cahier des charges — Orchestrateur multi-agents Claude.md` (renommer l'un ou l'autre).
 - La réécriture de `routing.yaml` par l'interface remplace les commentaires du fichier par un en-tête standard.
 - Modèle retiré de `routing.yaml` : désactivé en base, jamais supprimé (historique du journal conservé).

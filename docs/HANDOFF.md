@@ -1,6 +1,6 @@
 # HANDOFF — Harness
 
-_Dernière mise à jour : 2026-12-02, en cours de semaine 3._
+_Dernière mise à jour : 2026-12-02, en cours de semaine 3 ; cahier des charges enrichi (semaine 5 ajoutée)._
 
 ## Où on en est
 
@@ -8,6 +8,10 @@ _Dernière mise à jour : 2026-12-02, en cours de semaine 3._
 - **Semaine 3 en cours** : le backend est terminé et testé (126 pytest). Côté interface, les vues Réglages et Journal
   sont écrites ; il reste les statistiques sur le tableau de bord et les actions de la vue mission (voir `docs/TODO.md`).
 - Ce commit est un point d'étape de la semaine 3, pas sa fin : la vérification navigateur et le commit de fin de semaine restent à faire.
+- **Cahier des charges enrichi** (section 3 : domaines métier, entrées / sorties de fichiers, découverte et installation
+  des modèles locaux, outils classiques). Les ajouts sont rangés dans `docs/TODO.md`, lot « Semaine 5 », après la semaine 4.
+  **Sept points (A1 à A7) modifient du code déjà livré ou posent un choix de conception : ils attendent l'arbitrage
+  de l'utilisateur. Ne pas toucher au code qu'ils concernent avant sa réponse.**
 
 ## Prochaine étape précise
 
@@ -23,6 +27,10 @@ _Dernière mise à jour : 2026-12-02, en cours de semaine 3._
    Réglages → enregistrer → `backend/config/routing.yaml` réécrit ; Paniers → modifier → fichier réécrit ;
    Journal → filtres, détail, export ; mission → relance. Puis `docker compose down`, supprimer `.env`.
 5. README (section semaine 3), TODO, HANDOFF, commit « Semaine 3 », résumé à l'utilisateur, attendre son « go ».
+
+En parallèle : obtenir les réponses de l'utilisateur sur A1–A7 (`docs/TODO.md`, « À arbitrer avant la semaine 5 »).
+La semaine 3 n'est pas concernée par ces arbitrages ; la semaine 4 l'est en partie (la bibliothèque d'agents devra se
+rattacher aux domaines, et l'exécution parallèle devra relier les fichiers d'entrée / sortie si A4 est accepté).
 
 ## Décisions et raisons
 
@@ -52,6 +60,18 @@ _Dernière mise à jour : 2026-12-02, en cours de semaine 3._
   (`delivery_info["redelivered"]` dans `tasks.run_subtask`).
 - Les tests ont chacun leur copie de `routing.yaml` (fixture autouse `routing_file` dans `tests/conftest.py`) : ne jamais faire
   écrire un test dans `backend/config/routing.yaml`.
+
+## Impact du cahier enrichi sur l'existant (résumé de A1–A7)
+
+| Point | Code déjà livré concerné |
+| --- | --- |
+| A1 domaines prioritaires sur `routing.yaml` | `routing_config.py`, `router.py`, `prompts.planner_system` |
+| A2 « local uniquement » vs décision (a) | `router.is_allowed`, relecture / reprise dans `services.py` |
+| A3 outil = 4ᵉ exécutant avant le local | `models.Basket`, `routing.yaml` (fallback), `tasks.queue_for`, page Paniers, stats |
+| A4 fichiers dans le plan, résultats JSON | `planning.PLAN_SCHEMA`, `prompts.EXECUTOR`, `services.execute_subtask` |
+| A5 installation de paquets | `backend/Dockerfile`, requirements |
+| A6 client / domaine sur `Mission` | `models.Mission`, `MissionSerializer`, `Dashboard.vue`, `run_mission` |
+| A7 recherche Ollama | aucun (nouveau), mais conditionne la conception de la découverte |
 
 ## Problèmes ouverts
 
