@@ -5,6 +5,7 @@
       <ul class="navbar-nav">
         <li class="nav-item"><router-link class="nav-link" to="/" exact-active-class="active">Tableau de bord</router-link></li>
         <li class="nav-item"><router-link class="nav-link" to="/paniers" active-class="active">Paniers</router-link></li>
+        <li class="nav-item"><router-link class="nav-link" to="/domaines" active-class="active">Domaines</router-link></li>
         <li class="nav-item"><router-link class="nav-link" to="/agents" active-class="active">Agents</router-link></li>
         <li class="nav-item"><router-link class="nav-link" to="/journal" active-class="active">Journal</router-link></li>
         <li class="nav-item"><router-link class="nav-link" to="/reglages" active-class="active">Réglages</router-link></li>

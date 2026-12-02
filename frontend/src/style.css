@@ -5,6 +5,8 @@
   --h-cloud-bg: #e8efff;
   --h-local: #047857;
   --h-local-bg: #e6f6ef;
+  --h-tool: #6b21a8;
+  --h-tool-bg: #f3e8ff;
   --h-ink: #1f2a44;
 }
 
@@ -36,9 +38,11 @@ body {
 .basket-claude { color: var(--h-claude); background: var(--h-claude-bg); }
 .basket-cloud { color: var(--h-cloud); background: var(--h-cloud-bg); }
 .basket-local { color: var(--h-local); background: var(--h-local-bg); }
+.basket-tool { color: var(--h-tool); background: var(--h-tool-bg); }
 .basket-border-claude { border-top: 3px solid var(--h-claude); }
 .basket-border-cloud { border-top: 3px solid var(--h-cloud); }
 .basket-border-local { border-top: 3px solid var(--h-local); }
+.basket-border-tool { border-top: 3px solid var(--h-tool); }
 
 .kanban {
   display: grid;

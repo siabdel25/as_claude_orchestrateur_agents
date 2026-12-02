@@ -10,7 +10,7 @@
     <div v-if="error" class="alert alert-danger py-2">{{ error }}</div>
 
     <div class="row g-3">
-      <div v-for="b in BASKETS" :key="b.key" class="col-lg-4">
+      <div v-for="b in BASKETS" :key="b.key" class="col-md-6 col-xl-3">
         <div class="card h-100" :class="`basket-border-${b.key}`">
           <div class="card-body">
             <h2 class="h6 mb-0">{{ b.label }}</h2>
@@ -36,6 +36,10 @@
                 <div class="col-4">
                   <label class="form-label mb-0 text-secondary">Priorité</label>
                   <input v-model.number="m.priority" type="number" min="0" class="form-control form-control-sm" @change="save(m)" />
+                </div>
+                <div v-if="b.key === 'local'" class="col-12 form-check form-switch ms-1 mt-1">
+                  <input :id="`vision-${m.id}`" v-model="m.vision" class="form-check-input" type="checkbox" @change="save(m)" />
+                  <label class="form-check-label text-secondary" :for="`vision-${m.id}`">Vision (pages de PDF en images)</label>
                 </div>
                 <div v-if="b.key === 'local'" class="col-12">
                   <label class="form-label mb-0 text-secondary" :for="`ctx-${m.id}`">Contexte (jetons)</label>
@@ -63,8 +67,8 @@ import { BASKETS } from "../format";
 
 const models = ref([]);
 const error = ref("");
-const newName = reactive({ claude: "", cloud: "", local: "" });
-const placeholders = { claude: "ex. claude-sonnet-5-5", cloud: "ex. z-ai/glm-5.3", local: "ex. gemma4:12b" };
+const newName = reactive({ tool: "", claude: "", cloud: "", local: "" });
+const placeholders = { tool: "ex. tool:pdf_text", claude: "ex. claude-sonnet-5-5", cloud: "ex. z-ai/glm-5.3", local: "ex. gemma4:12b" };
 
 const byBasket = (key) => models.value.filter((m) => m.basket === key).sort((a, b) => a.priority - b.priority);
 

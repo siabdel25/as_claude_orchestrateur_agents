@@ -318,3 +318,38 @@ def test_import_repository_domain(baskets, tool_models):
     assert "minicpm-v4.5:latest" in out.getvalue()  # absent des paniers du test : signalé
     call_command("import_domains", "--if-empty", stdout=out)
     assert "import ignoré" in out.getvalue()
+
+
+def test_run_mission_cli_with_input_folder(documents, baskets, llm, tmp_path):
+    folder = tmp_path / "factures"
+    folder.mkdir()
+    (folder / "facture.pdf").write_bytes(make_pdf(INVOICE))
+    (folder / ".cache").write_text("ignoré")
+    llm.push("claude", PLAN_FILES)
+    out = StringIO()
+    call_command("run_mission", "Extrais les champs", "--input", str(folder), "--domain", "documents",
+                 "--client", "acme", "--plan-only", stdout=out)
+    m = Mission.objects.get()
+    assert m.domain == documents and m.client.slug == "acme"
+    assert [f["path"] for f in artifacts.list_files(m.pk)] == ["input/facture.pdf"]
+    assert "1 fichier(s) joint(s) : facture.pdf" in out.getvalue()
+    with pytest.raises(Exception, match="Domaine inconnu"):
+        call_command("run_mission", "x", "--domain", "absent", stdout=StringIO())
+
+
+def test_tools_before_agent_preferred_model(documents, baskets, mission, make_subtask):
+    """Régression (essai réel) : l'agent ocr-reader préfère glm-ocr, mais les outils passent avant."""
+    vision = AIModel.objects.get(name="glm-ocr:latest")
+    agent = Agent.objects.create(slug="ocr-reader", system_prompt="Lis.", kinds=["ocr"], default_model=vision)
+    mission.domain = documents
+    mission.save()
+    names = [m.name for m in router.candidates(make_subtask(kind="ocr", agent=agent))]
+    assert names[:3] == ["tool:pdf_text", "tool:pdf_ocr", "glm-ocr:latest"]
+    forced = [m.name for m in router.candidates(make_subtask(kind="ocr", agent=agent, model=vision))]
+    assert forced[0] == "glm-ocr:latest"  # un modèle forcé à la main reste prioritaire
+
+
+def test_test_pdf_generator_escapes_once(tmp_path):
+    p = tmp_path / "f.pdf"
+    p.write_bytes(make_pdf(["Tasses porcelaine (x6)"]))
+    assert tools.extract_pdf_text(p) == ["Tasses porcelaine (x6)"]

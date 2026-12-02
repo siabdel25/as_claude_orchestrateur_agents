@@ -1,28 +1,28 @@
 # HANDOFF — Harness
 
-_Dernière mise à jour : 2026-12-02, semaine 4 terminée (ComfyUI sur l'hôte : image, vidéo, musique)._
+_Dernière mise à jour : 2026-12-02, semaine 5 — priorité 1 (domaine Documents) faite._
 
 ## Où on en est
 
-- Semaines 1 à 4 commitées. Tests : 177 pytest, 24 Vitest.
-- ComfyUI v0.47.1 installé **sur l'hôte** (choix de l'utilisateur) : `~/ComfyUI`, service `systemctl --user` `comfyui`,
-  écoute 127.0.0.1 et 172.17.0.1 (pont Docker). Z-Image-Turbo int8 téléchargé (11,3 Go, tailles vérifiées).
-  Vérifié : image générée en ~35 s via le connecteur, puis mission image + texte sous Docker (file `gpu`),
-  Ollama déchargé avant ComfyUI et ComfyUI libéré (190 Mo restants) avant Ollama.
-- Vidéo (Wan 2.2 TI2V 5B, ~16 min par clip de 5 s) et musique (ACE-Step 1.5, ~6 s pour 30 s) installées et testées
-  réellement après que l'utilisateur a libéré de l'espace (26 Go libres sur /home ensuite). Limite : pilote NVIDIA 550
-  trop ancien pour les noyaux CUDA de `comfy_kitchen` → codes audio d'ACE-Step désactivés (voir TODO, problèmes connus).
-- **A1–A8 tranchés en relisant le cahier des charges** à la demande de l'utilisateur (« relis le cahier de charge et continue ») :
-  détail dans `docs/TODO.md`. Semaine 5 en cours, priorité 1 : domaine Documents de bout en bout.
+- Semaines 1 à 4 terminées ; ComfyUI sur l'hôte avec image (Z-Image-Turbo), vidéo (Wan 2.2) et musique (ACE-Step 1.5).
+- A1–A8 tranchés en relisant le cahier des charges (détail dans `docs/TODO.md`).
+- **Semaine 5, P1 — domaine Documents de bout en bout** : clients, domaines (règles, agents, modèles préférés,
+  confidentialité), outils sans IA (`pdf_text`, `pdf_ocr`), fichiers de mission (entrées, conversion texte / images,
+  sorties JSON, relecture du contenu, publication dans output/, zip), interface (création avec fichiers, page Domaines,
+  fichiers par zone), CLI `--input`. Testé réellement sous Docker : 2 factures (native, scannée) → outils + glm-ocr +
+  qwen3.5:9b → JSON exact. Tests : 203 pytest, 27 Vitest.
+- Défaut trouvé à l'essai réel et corrigé : le modèle préféré de l'agent passait avant les outils.
 
 ## Prochaine étape précise
 
-1. Obtenir les réponses A1–A8 (en particulier A1, A2, A3, A4, A6 pour le domaine Documents).
-2. Semaine 5, P1 — domaine Documents de bout en bout : dépôt de PDF (interface, API, `run_mission --input`),
-   outils PyMuPDF / OCRmyPDF, modèle local de compréhension (glm-ocr ou minicpm-v4.5, déjà installés), relecture
-   par Claude, livrable dans `output/`.
-3. Suggérer à l'utilisateur la mise à jour du pilote NVIDIA (≥ 570) pour réactiver `generate_audio_codes` dans
-   `ace-step-music.json` (meilleure musique) ; c'est une action `sudo` sur l'hôte, à lui de la faire.
+1. **P2 — Authentification** (cahier, A8) : connexion Django ; sessions pour l'interface Vue (page de connexion, CSRF),
+   jeton DRF pour l'API et la ligne de commande ; missions visibles par leur seul propriétaire (champ `owner`,
+   missions existantes → premier administrateur) ; administrateur pour paniers, domaines, agents, réglages ;
+   WebSocket refusé sans session et limité aux missions de l'utilisateur. Revoir tous les tests (client authentifié).
+2. **P2 — Missions de référence** : jeu de missions par domaine (Documents : factures + champs attendus),
+   `run_benchmark <domaine>`, score (comparaison au résultat attendu, notée par Claude pour le texte libre), coût, durée,
+   corrections, historique.
+3. Puis P3 : domaines Visuels produits (ComfyUI, rembg, Pillow, validation visuelle par Claude) et Code.
 
 ## Décisions et raisons
 
@@ -66,6 +66,14 @@ _Dernière mise à jour : 2026-12-02, semaine 4 terminée (ComfyUI sur l'hôte :
   média, lue par le planificateur, qui demande des consignes en anglais.
 - **Workflows vidéo et musique repris des templates officiels** (`video_wan2_2_5B_ti2v`, `audio_ace_step_1_5_split`),
   convertis au format API ; musique ramenée de 120 s à 30 s pour la vitesse.
+- **Outils = panier `tool`** (modèles `tool:<nom>` synchronisés depuis routing.yaml, code dans `tools.py`) : ils
+  réutilisent toute la mécanique (routeur, journal, coûts à 0, stats). Ordre : modèle forcé → outils → modèle de
+  l'agent → chaîne. Pas de relecture Claude pour un outil (mécanique). File `celery` (CPU).
+- **Domaine sans cloud = toutes ses sous-tâches confidentielles** ; Claude reste autorisé (A2, P1 du cahier).
+- **pdfplumber + pypdfium2** plutôt que PyMuPDF (AGPL) ; OCRmyPDF (MPL-2.0) + Tesseract dans l'image Docker
+  (absents de l'hôte : en dev, `pdf_ocr` échoue proprement et le routeur passe au modèle de vision).
+- **Sorties JSON** : format imposé via `format` (Ollama) et structured outputs (Claude) ; OpenRouter sans contrainte ;
+  repli texte (le texte entier devient le fichier attendu s'il n'y en a qu'un).
 - **Pas de sous-agents** jusqu'ici : les tâches restaient séquentielles et le coût de relance de contexte dépassait le gain.
 
 ## Pièges rencontrés (à ne pas réintroduire)

@@ -28,6 +28,18 @@
         <textarea v-model="draft.instruction" class="form-control form-control-sm mb-2" rows="4" @change="save('instruction')"></textarea>
         <label class="form-label small mb-0">Critères de validation</label>
         <textarea v-model="draft.acceptance" class="form-control form-control-sm mb-2" rows="2" @change="save('acceptance')"></textarea>
+        <div class="row g-2 mb-2">
+          <div class="col-6">
+            <label class="form-label small mb-0">Fichiers lus</label>
+            <input v-model="draft.inputsText" class="form-control form-control-sm" placeholder="input/facture.pdf"
+                   @change="saveList('inputs')" />
+          </div>
+          <div class="col-6">
+            <label class="form-label small mb-0">Fichiers produits</label>
+            <input v-model="draft.outputsText" class="form-control form-control-sm" placeholder="facture.json"
+                   @change="saveList('outputs')" />
+          </div>
+        </div>
         <label class="form-label small mb-0">Agent</label>
         <select v-model="draft.agent" class="form-select form-select-sm mb-2" @change="save('agent')">
           <option :value="null">Aucun (prompt générique)</option>
@@ -53,6 +65,11 @@
       <template v-else>
         <p class="small mb-2" :class="{ clamp: !open }">{{ st.instruction }}</p>
         <div v-if="st.depends_on?.length" class="small text-secondary mb-1">Après : {{ st.depends_on.join(", ") }}</div>
+        <div v-if="st.inputs?.length || st.outputs?.length" class="small text-secondary mb-1">
+          <span v-if="st.inputs?.length">Lit : {{ st.inputs.join(", ") }}</span>
+          <span v-if="st.inputs?.length && st.outputs?.length"> · </span>
+          <span v-if="st.outputs?.length">Produit : {{ st.outputs.join(", ") }}</span>
+        </div>
         <div class="d-flex flex-wrap align-items-center gap-2 small mb-1">
           <BasketTag :basket="st.basket" />
           <span v-if="st.model_name" class="text-secondary text-truncate">{{ st.model_name }}</span>
@@ -117,6 +134,21 @@ async function retry() {
 
 function resetDraft() {
   for (const f of FIELDS) draft[f] = props.st[f];
+  draft.inputsText = (props.st.inputs || []).join(", ");
+  draft.outputsText = (props.st.outputs || []).join(", ");
+}
+
+const splitList = (text) => text.split(",").map((x) => x.trim()).filter(Boolean);
+
+async function saveList(field) {
+  error.value = "";
+  try {
+    const { data } = await api.updateSubtask(props.st.id, { [field]: splitList(draft[`${field}Text`]) });
+    emit("updated", data);
+  } catch (e) {
+    error.value = errorMessage(e);
+    resetDraft();
+  }
 }
 resetDraft();
 watch(() => props.st, resetDraft, { deep: true });

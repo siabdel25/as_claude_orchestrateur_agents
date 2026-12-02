@@ -128,8 +128,17 @@ def preferred(subtask):
 
 
 def candidates(subtask):
-    """Liste ordonnée des modèles et outils à essayer."""
-    result = preferred(subtask)
+    """Liste ordonnée des modèles et outils à essayer.
+
+    Ordre : modèle forcé à la main, puis outils qui couvrent le type (« avant même le panier local »),
+    puis modèle préféré de l'agent, puis la chaîne de repli.
+    """
+    prefs = preferred(subtask)
+    forced = [m for m in prefs if subtask.model_id and m.pk == subtask.model_id]
+    result = list(forced)
+    if not is_media_kind(subtask.kind) and Basket.TOOL in basket_chain(subtask):
+        result += basket_models(Basket.TOOL, subtask, exclude=result)
+    result += [m for m in prefs if m not in result]
     if is_media_kind(subtask.kind):
         # Média : workflows ComfyUI du domaine d'abord, puis tous les workflows actifs (panier local), par priorité.
         qs = AIModel.objects.filter(basket=Basket.LOCAL, active=True, name__startswith=COMFY_PREFIX)

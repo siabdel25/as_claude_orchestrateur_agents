@@ -162,6 +162,31 @@ résultat est le livrable). Sans Claude (budget atteint, clé absente), le livra
 - Variante conteneur : `docker compose --profile comfy up -d` (image `yanwk/comfyui-boot:cu126-slim`),
   `COMFY_URL=http://comfyui:8188` ; prérequis : `nvidia-container-toolkit` (absent sur cette machine).
 
+## Domaines métier et fichiers (semaine 5, priorité 1 : Documents)
+
+- **Domaines** (page Domaines, `/api/domains/`, `manage.py import_domains`, exemples dans `backend/config/domains/`) :
+  agents du domaine (le planificateur n'utilise qu'eux), modèles et outils préférés dans l'ordre (ils remplacent le
+  choix global dans chaque panier), règles « type → panier » prioritaires sur `routing.yaml`, et « données locales
+  uniquement » (jamais OpenRouter ; Claude relit). Domaine fourni : **documents** (PDF, OCR).
+- **Clients** : chaque mission a un client (« default » si absent) et un domaine (« Général » si absent), non modifiables ensuite.
+- **Fichiers** : `artifacts/<client>/<mission>/input/` (fichiers fournis), `work/<ref>/` (produits par chaque sous-tâche),
+  `output/` (livrables validés : `livrable.md` + fichiers des sous-tâches validées), archive zip des livrables.
+  - Entrées : formulaire du tableau de bord (fichiers joints), bouton « Ajouter des fichiers » avant lancement,
+    API multipart (`POST /api/missions/` avec `files`, `POST /api/missions/{id}/files/upload/`),
+    ligne de commande : `manage.py run_mission "…" --input ./dossier --domain documents --client acme`.
+  - Le plan indique pour chaque sous-tâche les fichiers lus (`inputs`) et produits (`outputs`), modifiables avant validation.
+  - Lecture : PDF → texte (pdfplumber) pour un modèle de texte, ou pages en images (pypdfium2, `MAX_VISION_PAGES`)
+    pour un modèle de vision (`vision: true` : glm-ocr, minicpm-v4.5) ; fichiers texte et images.
+  - Écriture : un agent qui doit produire des fichiers répond en JSON (format imposé à Ollama et à Claude), avec repli
+    texte si le JSON est invalide ; Claude relit aussi le contenu des fichiers produits.
+- **Outils sans IA** (panier `tool`, `orchestrator/tools.py`), essayés **avant** les modèles pour les types qu'ils couvrent,
+  sans relecture (mécaniques), dans la file `celery` : `tool:pdf_text` (texte des PDF natifs, pdfplumber — PyMuPDF
+  écarté car sous AGPL) et `tool:pdf_ocr` (OCRmyPDF + Tesseract fra/eng, présents dans l'image Docker). Ordre :
+  modèle forcé → outils → modèle préféré de l'agent → chaîne de repli.
+
+Essai réel (sous Docker) : facture native → `pdf_text` en 34 ms ; facture scannée → `pdf_text` échoue (pas de texte),
+`pdf_ocr` réussit en ~1 s ; `glm-ocr` lit la même page en ~1 s ; `qwen3.5:9b` structure les champs en JSON exact en ~21 s.
+
 ## Journal et coûts
 
 Chaque appel (plan, exécution, relecture, reprise) est enregistré avec prompt, réponse, jetons, coût, durée et
@@ -200,3 +225,6 @@ dont le taux de correction demandé par Claude, pour ajuster le routage.
 | GET/POST/PATCH/DELETE | `/api/agents/` | bibliothèque d'agents |
 | GET | `/api/missions/{id}/files/` | fichiers de la mission (input, work, output) |
 | GET | `/api/missions/{id}/files/download/?path=…` | télécharger (`&inline=1` pour afficher) ; chemins hors mission refusés |
+| POST | `/api/missions/{id}/files/upload/` | ajouter des fichiers d'entrée (multipart `files`, avant lancement) |
+| GET | `/api/missions/{id}/files/zip/?area=output` | archive zip des livrables (ou `input`, `work`) |
+| GET/POST/PATCH/DELETE | `/api/domains/` · `/api/clients/` | domaines métier (`preferred` = ids ordonnés) et clients |

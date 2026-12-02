@@ -64,17 +64,17 @@ Mis à jour à chaque étape terminée et inclus dans chaque commit. Voir aussi 
 ### Domaines métier (P1 pour Documents, P3 pour les autres)
 - [x] Modèles `Client`, `Domain`, `DomainModel` (agents, modèles préférés dans l'ordre, règles, confidentialité) ; API `/api/clients/`, `/api/domains/` ; `import_domains` (`--if-empty` au démarrage) ; domaine `documents` versionné dans `backend/config/domains/`
 - [x] Client et domaine sur `Mission` (client « default » si absent ; non modifiables après création)
-- [ ] Interface : sélecteur client + domaine à la création de mission ; page de gestion des domaines
+- [x] Interface : sélecteur client (+ nouveau client) et domaine à la création de mission ; page Domaines (règles, agents, préférences ordonnées, données locales)
 - [ ] Modèles de mission prêts à l'emploi par domaine
-- [ ] Domaines de départ : Documents, Visuels produits, Code (choix des modèles à tester sur la RTX 3060)
+- [~] Domaines de départ : **Documents fait et testé réellement** (2 factures, outils + glm-ocr + qwen3.5) ; Visuels produits et Code à faire (P3)
 - [x] Planification limitée aux agents du domaine ; outils et fichiers fournis au planificateur
 - [x] Règles et modèles préférés du domaine prioritaires sur `routing.yaml` ; domaine sans cloud → jamais OpenRouter
 
 ### Entrées et sorties de fichiers (P1)
 - [x] Espace de travail par mission (`input/`, `work/<ref>/`, `output/`), chemins vérifiés (client « default » dans le chemin en attendant)
-- [~] Portes d'entrée : API DRF faite (création multipart, `files/upload`) ; interface et `run_mission --input` à faire
+- [x] Portes d'entrée : interface (fichiers joints à la création, ajout avant lancement), API DRF multipart, `run_mission --input <dossier> --domain --client`
 - [x] Lecture : PDF → texte (pdfplumber) ou pages en images pour un modèle de vision (pypdfium2, `MAX_VISION_PAGES`), images, fichiers texte ; textes longs coupés (`FILE_TEXT_CHARS`)
-- [~] Vue mission : liste, aperçu, téléchargement faits ; archive zip faite côté API (`files/zip`), bouton à ajouter
+- [x] Vue mission : fichiers par zone (entrées, travail, livrables), aperçu, téléchargement, bouton « Livrables (.zip) »
 - [x] Livrables validés copiés dans `output/` (`livrable.md` + fichiers des sous-tâches validées)
 - [x] Fichiers clients jamais envoyés au cloud quand le domaine l'interdit (domaine sans cloud = toutes ses sous-tâches confidentielles)
 - [x] Plan : `inputs` / `outputs` par sous-tâche (chemins nettoyés), modifiables avant validation
@@ -139,6 +139,8 @@ Mis à jour à chaque étape terminée et inclus dans chaque commit. Voir aussi 
 - Espace de fichiers : client « default » en attendant les clients (semaine 5, A6).
 - Admin Django sans styles en production (fichiers statiques non servis).
 - Statut « rejetée » prévu (F5) mais pas encore réglable à la main.
+- Sans clé Claude, aucune mission Documents n'arrive jusqu'aux livrables (relecture impossible) : les outils et modèles locaux fonctionnent (vérifié), la publication dans output/ n'a été vérifiée qu'en test automatisé.
+- Le domaine « Documents » préfère glm-ocr (OCR) dans le panier local ; pour l'extraction JSON, c'est l'agent `extractor` (qwen3.5:9b) qui passe en premier. Ajuster si besoin dans la page Domaines.
 - `CLAUDE.md` (et la demande du 2026-12-02) citent `docs/cahier-des-charges.md`, mais le fichier s'appelle `docs/Cahier des charges — Orchestrateur multi-agents Claude.md` (renommer l'un ou l'autre).
 - La réécriture de `routing.yaml` par l'interface remplace les commentaires du fichier par des commentaires standard.
 - Ollama peut garder plusieurs modèles chargés (keep_alive 5 min) ; il libère lui-même la VRAM quand un modèle plus gros arrive, au prix d'un rechargement. À encadrer en semaine 4 avec ComfyUI (`keep_alive: 0`).

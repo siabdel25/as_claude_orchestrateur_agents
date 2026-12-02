@@ -1,15 +1,18 @@
 """Exécution séquentielle d'une mission en ligne de commande (sans Celery).
 
     python manage.py run_mission "Écris une fonction slugify et ses tests"
+    python manage.py run_mission "Extrais les champs des factures" --input ./factures --domain documents --yes
     python manage.py run_mission --id 3 --yes
 """
+import shutil
 from decimal import Decimal
+from pathlib import Path
 
 from django.core.management.base import BaseCommand, CommandError
 
-from orchestrator import services
+from orchestrator import artifacts, services
 from orchestrator.costs import mission_spent
-from orchestrator.models import Mission, MissionStatus
+from orchestrator.models import Client, Domain, Mission, MissionStatus
 
 
 class Command(BaseCommand):
@@ -21,15 +24,31 @@ class Command(BaseCommand):
         parser.add_argument("--budget", type=Decimal, default=Decimal("1"))
         parser.add_argument("--yes", action="store_true", help="Valider le plan sans confirmation")
         parser.add_argument("--plan-only", action="store_true", help="S'arrêter après le plan")
+        parser.add_argument("--input", help="Fichier ou dossier de fichiers à joindre (copiés dans input/)")
+        parser.add_argument("--domain", help="Domaine métier (slug), ex. documents")
+        parser.add_argument("--client", default="default", help="Client (slug, créé s'il n'existe pas)")
 
-    def handle(self, prompt=None, id=None, budget=None, yes=False, plan_only=False, **_):
+    def handle(self, prompt=None, id=None, budget=None, yes=False, plan_only=False, input=None, domain=None,
+               client="default", **_):
         if id:
             try:
                 mission = Mission.objects.get(pk=id)
             except Mission.DoesNotExist as e:
                 raise CommandError(f"Mission {id} introuvable") from e
         elif prompt:
-            mission = Mission.objects.create(prompt=prompt, budget_usd=budget)
+            dom = None
+            if domain:
+                dom = Domain.objects.filter(slug=domain, active=True).first()
+                if dom is None:
+                    raise CommandError(f"Domaine inconnu ou inactif : {domain}")
+            cli, _ = Client.objects.get_or_create(slug=client, defaults={"name": client})
+            sources = self._inputs(input)
+            mission = Mission.objects.create(prompt=prompt, budget_usd=budget, domain=dom, client=cli)
+            target = artifacts.area(mission.pk, "input")
+            for src in sources:
+                shutil.copy2(src, artifacts.unique_name(target, src.name))
+            if sources:
+                self.stdout.write(f"{len(sources)} fichier(s) joint(s) : {', '.join(s.name for s in sources)}")
             self.stdout.write(f"Mission {mission.pk} créée, planification par Claude…")
             services.plan_mission(mission)
             mission.refresh_from_db()
@@ -71,3 +90,17 @@ class Command(BaseCommand):
             f"\nMission {mission.pk} : {mission.status} · dépense {mission_spent(mission):.4f} $ "
             f"(dont Claude plan/relecture {mission.claude_cost:.4f} $)"
         )
+
+    @staticmethod
+    def _inputs(path):
+        if not path:
+            return []
+        p = Path(path)
+        if p.is_file():
+            return [p]
+        if p.is_dir():
+            files = sorted(f for f in p.iterdir() if f.is_file() and not f.name.startswith("."))
+            if not files:
+                raise CommandError(f"Aucun fichier dans {p}")
+            return files
+        raise CommandError(f"Introuvable : {p}")

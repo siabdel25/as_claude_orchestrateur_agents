@@ -1,6 +1,6 @@
 import axios from "axios";
 
-const http = axios.create({ baseURL: "/api/" });
+export const http = axios.create({ baseURL: "/api/" });
 
 export function errorMessage(err) {
   const data = err?.response?.data;
@@ -16,7 +16,24 @@ export default {
   dashboard: () => http.get("dashboard/"),
   missions: () => http.get("missions/"),
   mission: (id) => http.get(`missions/${id}/`),
-  createMission: (data) => http.post("missions/", data),
+  /** Création d'une mission ; avec des fichiers, envoi en multipart (champ `files`). */
+  createMission: (data, files = []) => {
+    if (!files.length) return http.post("missions/", data);
+    const form = new FormData();
+    for (const [k, v] of Object.entries(data)) if (v !== null && v !== undefined && v !== "") form.append(k, v);
+    for (const f of files) form.append("files", f);
+    return http.post("missions/", form);
+  },
+  uploadFiles: (id, files) => {
+    const form = new FormData();
+    for (const f of files) form.append("files", f);
+    return http.post(`missions/${id}/files/upload/`, form);
+  },
+  clients: () => http.get("clients/"),
+  createClient: (name) => http.post("clients/", { name }),
+  domains: () => http.get("domains/"),
+  saveDomain: (d) => (d.id ? http.patch(`domains/${d.id}/`, d) : http.post("domains/", d)),
+  removeDomain: (id) => http.delete(`domains/${id}/`),
   runMission: (id) => http.post(`missions/${id}/run/`),
   replanMission: (id) => http.post(`missions/${id}/replan/`),
   deleteMission: (id) => http.delete(`missions/${id}/`),
@@ -51,3 +68,5 @@ export function fileUrl(missionId, path, inline = false) {
   if (inline) params.set("inline", "1");
   return `/api/missions/${missionId}/files/download/?${params}`;
 }
+
+export const zipUrl = (missionId, area = "output") => `/api/missions/${missionId}/files/zip/?area=${area}`;

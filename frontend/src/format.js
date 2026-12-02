@@ -20,6 +20,7 @@ export const SUBTASK_STATUS = {
 };
 
 export const BASKETS = [
+  { key: "tool", label: "Outils", hint: "Sans IA (extraction de PDF, OCR…) : gratuits, essayés en premier pour leurs types" },
   { key: "claude", label: "Claude", hint: "Décider, découper, arbitrer, relire" },
   { key: "cloud", label: "Cloud économique", hint: "OpenRouter — gros contextes, front-end. Jamais de données sensibles." },
   { key: "local", label: "Local", hint: "Ollama — volume, tâches répétitives, données sensibles" },

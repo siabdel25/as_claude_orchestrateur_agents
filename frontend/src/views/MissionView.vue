@@ -13,6 +13,9 @@
           </span>
         </div>
         <h1 class="h5 mb-0" style="white-space: pre-wrap">{{ mission.prompt }}</h1>
+        <div class="small text-secondary mt-1">
+          Client : {{ mission.client_name || "—" }} · Domaine : {{ mission.domain_name || "Général" }}
+        </div>
       </div>
       <div class="text-end">
         <StatusBadge :status="mission.status" kind="mission" class="fs-6" />
@@ -40,6 +43,41 @@
 
     <div v-if="mission.error" class="alert alert-danger py-2">{{ mission.error }}</div>
     <div v-if="actionError" class="alert alert-danger py-2">{{ actionError }}</div>
+
+    <!-- Fichiers de la mission -->
+    <div v-if="files.length || canUpload" class="card mb-3">
+      <div class="card-header bg-white d-flex flex-wrap align-items-center gap-2">
+        <strong class="me-auto">Fichiers de la mission</strong>
+        <a v-if="byArea.output.length" :href="zipUrl(mission.id)" class="btn btn-sm btn-outline-success">Livrables (.zip)</a>
+        <label v-if="canUpload" class="btn btn-sm btn-outline-secondary mb-0">
+          Ajouter des fichiers<input type="file" multiple class="d-none" @change="upload" />
+        </label>
+      </div>
+      <div class="card-body">
+        <div v-if="uploadNote" class="alert alert-info py-1 small">{{ uploadNote }}</div>
+        <div v-for="area in AREAS" :key="area.key" v-show="byArea[area.key].length" class="mb-2">
+          <div class="small text-uppercase text-secondary mb-1">{{ area.label }}</div>
+          <div class="d-flex flex-wrap gap-3">
+            <div v-for="f in byArea[area.key]" :key="f.path" class="small text-center"
+                 :style="{ width: isVideo(f.path) ? '20rem' : isAudio(f.path) ? '18rem' : '10rem' }">
+              <a v-if="isImage(f.path)" :href="fileUrl(mission.id, f.path, true)" target="_blank" rel="noopener">
+                <img :src="fileUrl(mission.id, f.path, true)" :alt="f.path" class="img-thumbnail mb-1"
+                     style="max-height: 8rem; object-fit: contain" />
+              </a>
+              <video v-else-if="isVideo(f.path)" :src="fileUrl(mission.id, f.path, true)" controls preload="metadata"
+                     class="w-100 rounded mb-1" :aria-label="f.path"></video>
+              <audio v-else-if="isAudio(f.path)" :src="fileUrl(mission.id, f.path, true)" controls preload="metadata"
+                     class="w-100 mb-1" :aria-label="f.path"></audio>
+              <a v-else :href="fileUrl(mission.id, f.path, true)" target="_blank" rel="noopener"
+                 class="d-block border rounded py-3 mb-1 text-decoration-none text-secondary">{{ ext(f.path) }}</a>
+              <div class="text-truncate" :title="f.path">{{ f.path.split("/").slice(1).join("/") }}</div>
+              <a :href="fileUrl(mission.id, f.path)" class="text-secondary">Télécharger · {{ fileSize(f.size) }}</a>
+            </div>
+          </div>
+        </div>
+        <div v-if="!files.length" class="small text-secondary">Aucun fichier. Ajoutez des PDF, images ou textes à traiter.</div>
+      </div>
+    </div>
 
     <!-- Planification en cours -->
     <div v-if="mission.status === 'planning' || mission.status === 'draft'" class="card">
@@ -79,29 +117,6 @@
         </div>
         <div class="card-body"><pre class="result-pre mb-0" style="max-height: 32rem">{{ mission.result }}</pre></div>
       </div>
-      <div v-if="files.length" class="card mb-3">
-        <div class="card-header bg-white"><strong>Fichiers de la mission</strong></div>
-        <div class="card-body">
-          <div class="d-flex flex-wrap gap-3">
-            <div v-for="f in files" :key="f.path" class="small text-center"
-                 :style="{ width: isVideo(f.path) ? '20rem' : isAudio(f.path) ? '18rem' : '10rem' }">
-              <a v-if="isImage(f.path)" :href="fileUrl(mission.id, f.path, true)" target="_blank" rel="noopener">
-                <img :src="fileUrl(mission.id, f.path, true)" :alt="f.path" class="img-thumbnail mb-1"
-                     style="max-height: 8rem; object-fit: contain" />
-              </a>
-              <video v-else-if="isVideo(f.path)" :src="fileUrl(mission.id, f.path, true)" controls preload="metadata"
-                     class="w-100 rounded mb-1" :aria-label="f.path"></video>
-              <audio v-else-if="isAudio(f.path)" :src="fileUrl(mission.id, f.path, true)" controls preload="metadata"
-                     class="w-100 mb-1" :aria-label="f.path"></audio>
-              <div class="text-truncate" :title="f.path">{{ f.path }}</div>
-              <a :href="fileUrl(mission.id, f.path)" class="text-secondary">Télécharger · {{ fileSize(f.size) }}</a>
-            </div>
-          </div>
-        </div>
-      </div>
-      <div v-if="mission.status === 'failed' && !mission.subtasks.length" class="mb-3">
-        <button class="btn btn-outline-primary btn-sm" :disabled="busy" @click="replan">Redemander un plan</button>
-      </div>
       <div v-if="retryableCount" class="alert alert-light border d-flex flex-wrap align-items-center gap-2 py-2">
         <span class="me-auto small">
           {{ retryableCount }} sous-tâche(s) en échec ou bloquée(s)<span v-if="blockedCount"> dont {{ blockedCount }} par le budget
@@ -121,7 +136,7 @@
 
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import api, { errorMessage, fileUrl } from "../api";
+import api, { errorMessage, fileUrl, zipUrl } from "../api";
 import { COLUMNS, fileSize, groupByColumn, isAudio, isImage, isVideo, shortDate, usd } from "../format";
 import { applyEvent, connectMission } from "../ws";
 import StatusBadge from "../components/StatusBadge.vue";
@@ -133,6 +148,35 @@ const models = ref([]);
 const agents = ref([]);
 const files = ref([]);
 const copied = ref(false);
+const uploadNote = ref("");
+const AREAS = [
+  { key: "input", label: "Entrées" },
+  { key: "work", label: "Travail des sous-tâches" },
+  { key: "output", label: "Livrables validés" },
+];
+const byArea = computed(() => {
+  const out = { input: [], work: [], output: [] };
+  for (const f of files.value) (out[f.area] || out.work).push(f);
+  return out;
+});
+const canUpload = computed(() => ["draft", "planned", "failed"].includes(mission.value?.status) && !mission.value?.subtasks?.some(
+  (s) => s.status !== "pending",
+));
+const ext = (path) => (path.split(".").pop() || "?").toUpperCase();
+
+async function upload(e) {
+  const picked = [...(e.target.files || [])];
+  e.target.value = "";
+  if (!picked.length) return;
+  actionError.value = "";
+  try {
+    await api.uploadFiles(props.id, picked);
+    uploadNote.value = `${picked.length} fichier(s) ajouté(s). Redemandez un plan pour que Claude en tienne compte.`;
+    await loadFiles();
+  } catch (err) {
+    actionError.value = errorMessage(err);
+  }
+}
 const live = ref(false);
 const busy = ref(false);
 const loadError = ref("");

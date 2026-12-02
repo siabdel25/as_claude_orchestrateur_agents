@@ -11,6 +11,33 @@
               rows="5"
               placeholder="Décrivez ce que vous voulez obtenir. Claude proposera un plan à valider."
             ></textarea>
+            <div class="row g-2 mb-3">
+              <div class="col-sm-4">
+                <label class="form-label small text-secondary mb-0" for="client">Client</label>
+                <select id="client" v-model="client" class="form-select form-select-sm">
+                  <option v-for="c in clients" :key="c.slug" :value="c.slug">{{ c.name }}</option>
+                  <option value="__new__">+ Nouveau client…</option>
+                </select>
+                <input v-if="client === '__new__'" v-model.trim="newClient" class="form-control form-control-sm mt-1"
+                       placeholder="Nom du client" aria-label="Nom du nouveau client" />
+              </div>
+              <div class="col-sm-4">
+                <label class="form-label small text-secondary mb-0" for="domain">Domaine</label>
+                <select id="domain" v-model="domain" class="form-select form-select-sm">
+                  <option value="">Général</option>
+                  <option v-for="d in domains.filter((x) => x.active)" :key="d.slug" :value="d.slug">
+                    {{ d.name }}{{ d.cloud_allowed ? "" : " · données locales" }}
+                  </option>
+                </select>
+              </div>
+              <div class="col-sm-4">
+                <label class="form-label small text-secondary mb-0" for="files">Fichiers joints</label>
+                <input id="files" ref="fileInput" type="file" multiple class="form-control form-control-sm" @change="pickFiles" />
+              </div>
+              <div v-if="files.length" class="col-12 small text-secondary">
+                {{ files.length }} fichier(s) : {{ files.map((f) => f.name).join(", ") }}
+              </div>
+            </div>
             <div class="d-flex flex-wrap align-items-center gap-2">
               <label class="small text-secondary" for="budget">Budget plafond</label>
               <div class="input-group input-group-sm" style="width: 9rem">
@@ -40,6 +67,7 @@
         >
           <span class="text-secondary small" style="width: 2.5rem">#{{ m.id }}</span>
           <span class="flex-grow-1 text-truncate">{{ m.prompt }}</span>
+          <span v-if="m.domain_name" class="badge text-bg-light border d-none d-md-inline">{{ m.domain_name }}</span>
           <span class="small text-secondary d-none d-md-inline">{{ shortDate(m.created_at) }}</span>
           <span class="small text-secondary">{{ usd(m.spent_usd) }}</span>
           <StatusBadge :status="m.status" kind="mission" />
@@ -128,6 +156,28 @@ const gpu = ref(null);
 const spent = ref({});
 const active = ref([]);
 const statsCard = ref(null);
+const clients = ref([]);
+const domains = ref([]);
+const client = ref("default");
+const newClient = ref("");
+const domain = ref("");
+const files = ref([]);
+const fileInput = ref(null);
+
+function pickFiles(e) {
+  files.value = [...(e.target.files || [])];
+}
+
+async function loadChoices() {
+  try {
+    const [c, d] = await Promise.all([api.clients(), api.domains()]);
+    clients.value = c.data;
+    domains.value = d.data;
+    if (!clients.value.some((x) => x.slug === client.value) && clients.value.length) client.value = clients.value[0].slug;
+  } catch {
+    /* listes facultatives : le formulaire reste utilisable */
+  }
+}
 let timer;
 
 const vramPct = computed(() =>
@@ -151,7 +201,14 @@ async function create() {
   creating.value = true;
   error.value = "";
   try {
-    const { data } = await api.createMission({ prompt: prompt.value.trim(), budget_usd: budget.value });
+    let clientSlug = client.value;
+    if (clientSlug === "__new__") {
+      if (!newClient.value) throw new Error("Nom du nouveau client manquant");
+      clientSlug = (await api.createClient(newClient.value)).data.slug;
+    }
+    const payload = { prompt: prompt.value.trim(), budget_usd: budget.value, client: clientSlug || null };
+    if (domain.value) payload.domain = domain.value;
+    const { data } = await api.createMission(payload, files.value);
     router.push(`/missions/${data.id}`);
   } catch (e) {
     error.value = errorMessage(e);
@@ -161,6 +218,7 @@ async function create() {
 }
 
 onMounted(() => {
+  loadChoices();
   refresh();
   timer = setInterval(refresh, 10000);
 });

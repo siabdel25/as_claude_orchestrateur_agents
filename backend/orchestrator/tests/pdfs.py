@@ -7,7 +7,7 @@ def make_pdf(lines=None):
     if lines:
         ops = ["BT", "/F1 12 Tf", "72 720 Td", "14 TL"]
         for line in lines:
-            safe = line.replace("\\\\", "\\\\\\\\").replace("(", "\\\\(").replace(")", "\\\\)")
+            safe = line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
             ops.append(f"({safe}) Tj T*")
         ops.append("ET")
         content = "\n".join(ops)
