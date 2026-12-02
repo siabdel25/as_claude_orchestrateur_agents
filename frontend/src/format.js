@@ -50,3 +50,28 @@ export function shortDate(iso) {
   if (!iso) return "";
   return new Date(iso).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
 }
+
+export const ROLES = {
+  plan: "Plan",
+  exec: "Exécution",
+  review: "Relecture",
+  takeover: "Reprise Claude",
+};
+
+export function duration(ms) {
+  const n = Number(ms || 0);
+  return n < 1000 ? `${n} ms` : `${(n / 1000).toFixed(1)} s`;
+}
+
+export function percent(rate) {
+  return rate == null ? "—" : `${Math.round(rate * 100)} %`;
+}
+
+/** Déplace l'élément d'index i de `delta` positions (renvoie un nouveau tableau). */
+export function move(list, i, delta) {
+  const j = i + delta;
+  if (j < 0 || j >= list.length) return [...list];
+  const out = [...list];
+  [out[i], out[j]] = [out[j], out[i]];
+  return out;
+}

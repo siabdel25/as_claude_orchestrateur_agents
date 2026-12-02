@@ -1,15 +1,17 @@
+import os
+
 import pytest
 
 from orchestrator import router
 
 
 @pytest.fixture
-def routing_file(tmp_path, settings):
+def write_routing(routing_file):
     def _write(text):
-        p = tmp_path / "routing.yaml"
-        p.write_text(text)
-        settings.ROUTING_FILE = str(p)
-        return p
+        routing_file.write_text(text)
+        st = routing_file.stat()
+        os.utime(routing_file, (st.st_atime, st.st_mtime + 1))  # garantit un nouveau mtime
+        return routing_file
 
     return _write
 
@@ -58,10 +60,8 @@ def test_priority_inside_basket(baskets, make_subtask):
     assert router.candidates(make_subtask(kind="tests"))[0] == better
 
 
-def test_rules_reloaded_when_file_changes(baskets, make_subtask, routing_file):
-    import os
-
-    p = routing_file("rules: {tests: cloud}\ndefault: local\nfallback: [local, cloud, claude]\n")
+def test_rules_reloaded_when_file_changes(baskets, make_subtask, write_routing):
+    p = write_routing("rules: {tests: cloud}\ndefault: local\nfallback: [local, cloud, claude]\n")
     assert names(router.candidates(make_subtask(kind="tests")))[0] == "cloud"
     p.write_text("rules: {tests: claude}\ndefault: local\nfallback: [local, cloud, claude]\n")
     st = p.stat()
@@ -69,8 +69,8 @@ def test_rules_reloaded_when_file_changes(baskets, make_subtask, routing_file):
     assert names(router.candidates(make_subtask(kind="tests"))) == ["claude"]
 
 
-def test_basket_outside_fallback_order(baskets, make_subtask, routing_file):
-    routing_file("rules: {tests: claude}\ndefault: local\nfallback: [local, cloud]\n")
+def test_basket_outside_fallback_order(baskets, make_subtask, write_routing):
+    write_routing("rules: {tests: claude}\ndefault: local\nfallback: [local, cloud]\n")
     assert names(router.candidates(make_subtask(kind="tests"))) == ["claude", "local", "cloud"]
 
 
@@ -83,8 +83,8 @@ def test_basket_outside_fallback_order(baskets, make_subtask, routing_file):
         "- not a dict\n",
     ],
 )
-def test_invalid_rules_rejected(db, routing_file, text):
-    routing_file(text)
+def test_invalid_rules_rejected(db, write_routing, text):
+    write_routing(text)
     with pytest.raises(router.RoutingError):
         router.load_rules()
 

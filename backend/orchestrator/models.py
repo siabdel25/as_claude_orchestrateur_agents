@@ -92,3 +92,40 @@ class SubTask(models.Model):
 
     def __str__(self):
         return f"{self.ref} [{self.kind}] {self.status}"
+
+
+class CallRole(models.TextChoices):
+    PLAN = "plan", "Planification"
+    EXEC = "exec", "Exécution"
+    REVIEW = "review", "Relecture"
+    TAKEOVER = "takeover", "Reprise par Claude"
+
+
+class CallLog(models.Model):
+    """Trace de chaque appel à un modèle : prompt, réponse, jetons, coût, durée. Source de vérité des dépenses."""
+
+    mission = models.ForeignKey(Mission, related_name="calls", on_delete=models.CASCADE)
+    subtask = models.ForeignKey(SubTask, null=True, blank=True, related_name="calls", on_delete=models.CASCADE)
+    role = models.CharField(max_length=20, choices=CallRole.choices)
+    model = models.ForeignKey(AIModel, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    model_name = models.CharField(max_length=150)  # conservé même si le modèle est retiré du panier
+    basket = models.CharField(max_length=10, choices=Basket.choices)
+    system = models.TextField(blank=True)
+    prompt = models.TextField()
+    response = models.TextField(blank=True)
+    ok = models.BooleanField(default=True)
+    error = models.TextField(blank=True)
+    tokens_in = models.IntegerField(default=0)
+    tokens_out = models.IntegerField(default=0)
+    cost_usd = models.DecimalField(max_digits=10, decimal_places=6, default=Decimal("0"))
+    duration_ms = models.IntegerField(default=0)
+    verdict = models.CharField(max_length=10, blank=True)  # relecture : ok, redo, takeover
+    reviewed_model_name = models.CharField(max_length=150, blank=True)  # relecture : modèle dont le travail est relu
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [models.Index(fields=["basket", "created_at"]), models.Index(fields=["model_name", "created_at"])]
+
+    def __str__(self):
+        return f"{self.role} {self.model_name} ({'ok' if self.ok else 'échec'})"

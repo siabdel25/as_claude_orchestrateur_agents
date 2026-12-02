@@ -8,16 +8,34 @@ from orchestrator.models import AIModel, Mission, MissionStatus
 from .test_services import OK, PLAN
 
 
-def test_seed_models_idempotent(db):
+def test_seed_models_syncs_from_routing_file(db, routing_file):
+    routing_file.write_text(
+        routing_file.read_text()
+        + "baskets:\n  claude: [{name: claude-opus-5-5, cost_in: 4, cost_out: 20}]\n"
+        + "  local: [{name: 'qwen3.5:9b'}]\n"
+    )
     call_command("seed_models", stdout=StringIO())
-    n = AIModel.objects.count()
-    AIModel.objects.filter(name="qwen3.5:9b").update(priority=99)
+    assert set(AIModel.objects.values_list("name", flat=True)) == {"claude-opus-5-5", "qwen3.5:9b"}
+
+
+def test_seed_models_writes_db_baskets_when_section_missing(baskets, routing_file):
+    import yaml
+
     call_command("seed_models", stdout=StringIO())
-    assert AIModel.objects.count() == n
-    assert AIModel.objects.get(name="qwen3.5:9b").priority == 99
-    call_command("seed_models", "--force", stdout=StringIO())
-    assert AIModel.objects.get(name="qwen3.5:9b").priority == 10
-    assert set(AIModel.objects.values_list("basket", flat=True)) == {"claude", "cloud", "local"}
+    data = yaml.safe_load(routing_file.read_text())
+    assert [m["name"] for m in data["baskets"]["local"]] == ["qwen3.5:9b"]
+
+
+def test_repository_routing_file_is_valid():
+    from pathlib import Path
+
+    import yaml
+
+    from orchestrator.routing_config import validate
+
+    cfg = validate(yaml.safe_load((Path(__file__).resolve().parents[2] / "config" / "routing.yaml").read_text()))
+    assert cfg["baskets"]["claude"][0]["name"] == "claude-opus-5-5"
+    assert cfg["fallback"] == ["local", "cloud", "claude"]
 
 
 def test_run_mission_cli(baskets, llm):

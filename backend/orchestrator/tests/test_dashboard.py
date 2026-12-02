@@ -29,13 +29,30 @@ def test_gpu_state_when_ollama_down(mocker):
 
 
 def test_dashboard_endpoint(baskets, mission, make_subtask, mocker):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from orchestrator.models import CallLog
+
     mocker.patch("orchestrator.dashboard.gpu_state", return_value={"ollama": "ok"})
     mission.status = MissionStatus.RUNNING
-    mission.claude_cost = Decimal("0.5")
     mission.save()
-    make_subtask(model=baskets["cloud"], cost_usd=Decimal("0.25"), status="done")
+    make_subtask(model=baskets["cloud"], status="done")
     make_subtask(model=baskets["local"])
+
+    def call(model, amount, **kw):
+        return CallLog.objects.create(mission=mission, role="exec", model=model, model_name=model.name,
+                                      basket=model.basket, prompt="p", cost_usd=Decimal(amount), **kw)
+
+    call(baskets["claude"], "0.5")
+    call(baskets["cloud"], "0.25")
+    call(baskets["local"], "0")
+    old = call(baskets["cloud"], "9")
+    CallLog.objects.filter(pk=old.pk).update(created_at=timezone.now() - timedelta(days=2))
+
     data = APIClient().get("/api/dashboard/").json()
     assert data["counts"] == {"running": 1}
-    assert data["spent_today"] == {"claude": "0.5", "cloud": "0.25", "local": "0", "total": "0.75"}
+    assert data["spent_today"] == {"claude": "0.500000", "cloud": "0.250000", "local": "0.000000", "total": "0.750000"}
     assert data["active"][0]["subtasks"] == 2 and data["active"][0]["done"] == 1
+    assert data["active"][0]["spent_usd"] == "9.750000"

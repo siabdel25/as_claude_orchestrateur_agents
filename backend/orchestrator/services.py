@@ -3,21 +3,18 @@ import logging
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import F
 
 from . import connectors, notify, prompts, router
-from .costs import cost
-from .models import TERMINAL_STATUSES, Basket, Mission, MissionStatus, SubTask, SubTaskStatus
+from .calllog import logged_call
+from .costs import over_budget
+from .models import TERMINAL_STATUSES, Basket, CallRole, Mission, MissionStatus, SubTask, SubTaskStatus
 from .planning import PLAN_SCHEMA, REVIEW_SCHEMA, PlanError, parse_plan, parse_review
 
 log = logging.getLogger("orchestrator")
 
 # Résultats possibles d'une relecture
 OK, REDO, TAKEOVER = "ok", "redo", "takeover"
-
-
-def _add_claude_cost(mission_id, model, res):
-    Mission.objects.filter(pk=mission_id).update(claude_cost=F("claude_cost") + cost(model, res.tokens_in, res.tokens_out))
+BUDGET_MSG = "Budget de la mission atteint"
 
 
 # --- Planification ------------------------------------------------------
@@ -26,20 +23,23 @@ def plan_mission(mission):
     """Demande le plan à Claude et crée les sous-tâches. La mission passe en `planned` (à valider)."""
     Mission.objects.filter(pk=mission.pk).update(status=MissionStatus.PLANNING, error="")
     notify.push_mission(mission.pk)
+    mission.refresh_from_db()
+    if over_budget(mission):
+        return _fail_mission(mission, f"{BUDGET_MSG} : planification impossible. Augmentez le budget.")
     lead = router.lead_model()
     kinds = set(router.load_rules()["rules"]) | {"other"}
     try:
-        res = connectors.call(
-            Basket.CLAUDE,
-            lead.name,
-            prompts.planner_system(kinds, settings.MAX_SUBTASKS),
-            mission.prompt,
+        res, _, _ = logged_call(
+            mission_id=mission.pk,
+            role=CallRole.PLAN,
+            model=lead,
+            system=prompts.planner_system(kinds, settings.MAX_SUBTASKS),
+            prompt=mission.prompt,
             json_schema=PLAN_SCHEMA,
             effort=settings.CLAUDE_PLAN_EFFORT,
         )
     except connectors.ConnectorError as e:
         return _fail_mission(mission, f"Planification impossible : {e}")
-    _add_claude_cost(mission.pk, lead, res)
     try:
         plan = parse_plan(res.text)
     except PlanError as e:
@@ -81,33 +81,44 @@ def claim(subtask_id, resume=False):
 
 
 def execute_subtask(st, resume=False):
-    """Essaie les modèles candidats dans l'ordre de repli. Termine en `to_review` ou `failed`."""
+    """Essaie les modèles candidats dans l'ordre de repli. Termine en `to_review`, `done`, `failed` ou `budget_blocked`.
+
+    Les modèles payants (cloud, Claude) sont sautés quand le budget de la mission est atteint ; le local reste gratuit.
+    """
     if not claim(st.pk, resume=resume):
         st.refresh_from_db()
         return st
     st.refresh_from_db()
     notify.push_subtask(st.pk)
     prompt = prompts.execution_prompt(st)
-    errors = []
+    errors, blocked = [], False
     for model in router.candidates(st):
+        if model.basket != Basket.LOCAL and over_budget(st.mission):
+            blocked = True
+            errors.append(f"{model} : {BUDGET_MSG.lower()}")
+            continue
+        role = CallRole.TAKEOVER if model.basket == Basket.CLAUDE else CallRole.EXEC
         try:
-            res = connectors.call(model.basket, model.name, prompts.EXECUTOR, prompt)
+            res, c, _ = logged_call(
+                mission_id=st.mission_id, subtask_id=st.pk, role=role, model=model,
+                system=prompts.EXECUTOR, prompt=prompt,
+            )
         except connectors.ConnectorError as e:
             log.warning("Sous-tâche %s : échec sur %s (%s), repli", st.pk, model, e)
-            errors.append(f"{model}: {e}")
+            errors.append(f"{model} : {e}")
             continue
         st.model = model
         st.result = res.text
         st.tokens_in += res.tokens_in
         st.tokens_out += res.tokens_out
-        st.cost_usd += cost(model, res.tokens_in, res.tokens_out)
+        st.cost_usd += c
         st.error = ""
         # Un résultat produit par Claude lui-même n'a pas besoin d'être relu par Claude.
         st.status = SubTaskStatus.DONE if model.basket == Basket.CLAUDE else SubTaskStatus.TO_REVIEW
         st.save()
         notify.push_subtask(st.pk)
         return st
-    st.status = SubTaskStatus.FAILED
+    st.status = SubTaskStatus.BUDGET_BLOCKED if blocked else SubTaskStatus.FAILED
     st.error = "\n".join(errors) or "Aucun modèle disponible pour cette sous-tâche"
     st.save()
     notify.push_subtask(st.pk)
@@ -127,28 +138,37 @@ def review_subtask(st):
         notify.push_subtask(st.pk)
 
 
+def _block(st, message):
+    st.status = SubTaskStatus.BUDGET_BLOCKED
+    st.error = message
+    st.save()
+    return None
+
+
 def _review(st):
+    if over_budget(st.mission):
+        return _block(st, f"{BUDGET_MSG} : relecture par Claude impossible. Augmentez le budget puis relancez.")
     lead = router.lead_model()
     try:
-        res = connectors.call(
-            Basket.CLAUDE,
-            lead.name,
-            prompts.REVIEWER,
-            prompts.review_prompt(st),
-            json_schema=REVIEW_SCHEMA,
-            effort=settings.CLAUDE_REVIEW_EFFORT,
+        res, _, entry = logged_call(
+            mission_id=st.mission_id, subtask_id=st.pk, role=CallRole.REVIEW, model=lead,
+            system=prompts.REVIEWER, prompt=prompts.review_prompt(st),
+            json_schema=REVIEW_SCHEMA, effort=settings.CLAUDE_REVIEW_EFFORT,
+            reviewed_model_name=st.model.name if st.model else "",
         )
-        _add_claude_cost(st.mission_id, lead, res)
         review = parse_review(res.text)
     except (connectors.ConnectorError, PlanError) as e:
         st.status = SubTaskStatus.FAILED
         st.error = f"Relecture impossible : {e}"
         st.save()
         return None
+    entry.verdict = review["verdict"]
+    entry.save(update_fields=["verdict"])
 
     if review["verdict"] == OK:
         st.status = SubTaskStatus.DONE
         st.feedback = ""
+        st.error = ""
         st.save()
         return OK
 
@@ -165,8 +185,14 @@ def _review(st):
     if review["verdict"] == TAKEOVER and review["final"]:
         st.result = review["final"]
     else:
+        if over_budget(st.mission):
+            st.save()
+            return _block(st, f"{BUDGET_MSG} : reprise par Claude impossible. Augmentez le budget puis relancez.")
         try:
-            res = connectors.call(Basket.CLAUDE, lead.name, prompts.TAKEOVER, prompts.takeover_prompt(st))
+            res, c, _ = logged_call(
+                mission_id=st.mission_id, subtask_id=st.pk, role=CallRole.TAKEOVER, model=lead,
+                system=prompts.TAKEOVER, prompt=prompts.takeover_prompt(st),
+            )
         except connectors.ConnectorError as e:
             st.status = SubTaskStatus.FAILED
             st.error = f"Reprise par Claude impossible : {e}"
@@ -175,11 +201,36 @@ def _review(st):
         st.result = res.text
         st.tokens_in += res.tokens_in
         st.tokens_out += res.tokens_out
-        st.cost_usd += cost(lead, res.tokens_in, res.tokens_out)
+        st.cost_usd += c
     st.model = lead
     st.status = SubTaskStatus.DONE
+    st.error = ""
     st.save()
     return TAKEOVER
+
+
+# --- Relance manuelle ---------------------------------------------------
+
+RETRYABLE = {SubTaskStatus.FAILED, SubTaskStatus.BUDGET_BLOCKED, SubTaskStatus.REJECTED}
+
+
+def retry_subtask(st):
+    """Relance une sous-tâche en échec ou bloquée. Si un résultat existe déjà, on reprend à la relecture.
+
+    Renvoie "review" ou "execute" selon l'étape à relancer. La mission repasse en cours.
+    """
+    if st.status not in RETRYABLE:
+        raise ValueError(f"Seule une sous-tâche en échec, bloquée ou rejetée peut être relancée (statut : {st.status})")
+    stage = "review" if st.result and st.model_id and st.model.basket != Basket.CLAUDE else "execute"
+    st.status = SubTaskStatus.TO_REVIEW if stage == "review" else SubTaskStatus.PENDING
+    st.error = ""
+    st.save()
+    Mission.objects.filter(pk=st.mission_id).exclude(status=MissionStatus.RUNNING).update(
+        status=MissionStatus.RUNNING, error=""
+    )
+    notify.push_subtask(st.pk)
+    notify.push_mission(st.mission_id)
+    return stage
 
 
 # --- Fin de mission -----------------------------------------------------

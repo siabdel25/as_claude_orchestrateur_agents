@@ -6,8 +6,8 @@ from django.conf import settings
 from django.db.models import Count, Sum
 from django.utils import timezone
 
-from .costs import mission_spent
-from .models import Basket, Mission, MissionStatus, SubTask
+from .costs import mission_spent, money
+from .models import Basket, CallLog, Mission, MissionStatus
 
 ACTIVE = [MissionStatus.PLANNING, MissionStatus.PLANNED, MissionStatus.RUNNING]
 
@@ -35,26 +35,19 @@ def gpu_state():
 
 
 def spent_today():
-    """Dépense des missions créées aujourd'hui, par panier. (Le journal d'appels de la semaine 3 affinera.)"""
-    today = timezone.localdate()
-    missions = Mission.objects.filter(created_at__date=today)
+    """Dépense du jour par panier, d'après le journal des appels (depuis minuit, heure locale)."""
+    start = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
     by_basket = {b.value: Decimal(0) for b in Basket}
-    by_basket[Basket.CLAUDE] += missions.aggregate(s=Sum("claude_cost"))["s"] or Decimal(0)
-    rows = (
-        SubTask.objects.filter(mission__in=missions, model__isnull=False)
-        .values("model__basket")
-        .annotate(s=Sum("cost_usd"))
-    )
-    for row in rows:
-        by_basket[row["model__basket"]] += row["s"] or Decimal(0)
+    for row in CallLog.objects.filter(created_at__gte=start).values("basket").annotate(s=Sum("cost_usd")):
+        by_basket[row["basket"]] += row["s"] or Decimal(0)
     total = sum(by_basket.values(), Decimal(0))
-    return {k: str(v) for k, v in by_basket.items()} | {"total": str(total)}
+    return {k: money(v) for k, v in by_basket.items()} | {"total": money(total)}
 
 
 def dashboard():
     counts = dict(Mission.objects.values_list("status").annotate(n=Count("id")).values_list("status", "n"))
     active = [
-        {"id": m.pk, "prompt": m.prompt[:200], "status": m.status, "spent_usd": str(mission_spent(m)),
+        {"id": m.pk, "prompt": m.prompt[:200], "status": m.status, "spent_usd": money(mission_spent(m)),
          "budget_usd": str(m.budget_usd), "subtasks": m.subtasks.count(),
          "done": m.subtasks.filter(status="done").count()}
         for m in Mission.objects.filter(status__in=ACTIVE).prefetch_related("subtasks")[:20]

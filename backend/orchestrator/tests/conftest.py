@@ -5,6 +5,27 @@ import pytest
 from orchestrator.connectors import CallResult, ConnectorError
 from orchestrator.models import AIModel, Mission, SubTask
 
+TEST_ROUTING = """
+rules: {tests: local, review: local, summary: local, code: local, frontend: cloud, big_context: cloud}
+default: local
+fallback: [local, cloud, claude]
+budget: {default_mission_usd: 1}
+"""
+
+
+@pytest.fixture(autouse=True)
+def routing_file(tmp_path, settings):
+    """Chaque test a sa copie de routing.yaml (sans section baskets : la base fait foi) ; le vrai fichier n'est jamais écrit."""
+    from orchestrator import routing_config
+
+    p = tmp_path / "config" / "routing.yaml"
+    p.parent.mkdir()
+    p.write_text(TEST_ROUTING)
+    settings.ROUTING_FILE = str(p)
+    routing_config.reset_cache()
+    yield p
+    routing_config.reset_cache()
+
 
 @pytest.fixture
 def baskets(db):

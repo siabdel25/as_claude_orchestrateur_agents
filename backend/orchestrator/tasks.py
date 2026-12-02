@@ -29,6 +29,14 @@ def dispatch(st):
     run_subtask.apply_async(args=[st.pk], queue=queue_for(st))
 
 
+def relaunch(st, stage):
+    """Après une relance manuelle : nouvelle relecture si un résultat existe, sinon nouvelle exécution."""
+    if stage == "review":
+        review_subtask.apply_async(args=[st.pk], queue=DEFAULT_QUEUE)
+    else:
+        dispatch(st)
+
+
 @contextmanager
 def fail_safe(subtask_id):
     """Une erreur inattendue ne doit pas laisser la sous-tâche bloquée en 'running' : on la marque en échec puis on relance."""

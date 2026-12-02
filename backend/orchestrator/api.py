@@ -1,12 +1,43 @@
+import csv
+import io
+import json
+import os
+
+from django.conf import settings
 from django.db import transaction
+from django.db.models import DecimalField, OuterRef, Subquery, Sum, Value
+from django.db.models.functions import Coalesce
+from django.http import StreamingHttpResponse
+from django.utils import timezone
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import APIException
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from . import dashboard, notify, services, tasks
-from .models import AIModel, Mission, MissionStatus, SubTask, SubTaskStatus
-from .serializers import AIModelSerializer, MissionSerializer, SubTaskSerializer
+from . import dashboard, notify, routing_config, services, stats, tasks
+from .models import AIModel, CallLog, Mission, MissionStatus, SubTask, SubTaskStatus
+from .serializers import (
+    AIModelSerializer,
+    CallLogListSerializer,
+    CallLogSerializer,
+    MissionSerializer,
+    RoutingSerializer,
+    SubTaskSerializer,
+)
+
+
+class ConfigWriteError(APIException):
+    status_code = 500
+    default_detail = "Impossible d'écrire le fichier de routage."
+
+
+def _spent_subquery():
+    calls = (
+        CallLog.objects.filter(mission=OuterRef("pk")).values("mission").annotate(s=Sum("cost_usd")).values("s")
+    )
+    return Coalesce(Subquery(calls), Value(0), output_field=DecimalField(max_digits=12, decimal_places=6))
 
 
 class MissionViewSet(viewsets.ModelViewSet):
@@ -14,9 +45,19 @@ class MissionViewSet(viewsets.ModelViewSet):
     serializer_class = MissionSerializer
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
 
+    def get_queryset(self):
+        return super().get_queryset().annotate(spent=_spent_subquery())
+
     def perform_create(self, serializer):
-        m = serializer.save()
+        extra = {}
+        if "budget_usd" not in self.request.data:
+            extra["budget_usd"] = routing_config.read()["budget"]["default_mission_usd"]
+        m = serializer.save(**extra)
         transaction.on_commit(lambda: tasks.plan_mission.delay(m.pk))
+
+    def perform_update(self, serializer):
+        m = serializer.save()
+        notify.push_mission(m.pk)
 
     @action(detail=True, methods=["post"])
     def run(self, request, pk=None):
@@ -36,8 +77,22 @@ class MissionViewSet(viewsets.ModelViewSet):
         m = self.get_object()
         if m.status not in (MissionStatus.PLANNED, MissionStatus.FAILED, MissionStatus.DRAFT):
             return Response({"detail": "Mission déjà lancée"}, status=status.HTTP_409_CONFLICT)
+        if m.status == MissionStatus.FAILED and m.subtasks.exclude(status=SubTaskStatus.PENDING).exists():
+            return Response(
+                {"detail": "Mission déjà exécutée : relancez plutôt les sous-tâches en échec."},
+                status=status.HTTP_409_CONFLICT,
+            )
         transaction.on_commit(lambda: tasks.plan_mission.delay(m.pk))
         return Response({"status": MissionStatus.PLANNING}, status=status.HTTP_202_ACCEPTED)
+
+    @action(detail=True, methods=["post"])
+    def retry_failed(self, request, pk=None):
+        """Relance toutes les sous-tâches en échec ou bloquées par le budget (après l'avoir augmenté, par exemple)."""
+        m = self.get_object()
+        subtasks = list(m.subtasks.filter(status__in=services.RETRYABLE).select_related("model"))
+        stages = [(st, services.retry_subtask(st)) for st in subtasks]
+        transaction.on_commit(lambda: [tasks.relaunch(st, stage) for st, stage in stages])
+        return Response({"retried": len(stages)})
 
 
 class SubTaskViewSet(mixins.RetrieveModelMixin, mixins.UpdateModelMixin, mixins.ListModelMixin, viewsets.GenericViewSet):
@@ -45,7 +100,7 @@ class SubTaskViewSet(mixins.RetrieveModelMixin, mixins.UpdateModelMixin, mixins.
 
     queryset = SubTask.objects.select_related("model", "mission")
     serializer_class = SubTaskSerializer
-    http_method_names = ["get", "patch", "head", "options"]
+    http_method_names = ["get", "post", "patch", "head", "options"]
 
     def perform_update(self, serializer):
         st = serializer.save()
@@ -56,14 +111,172 @@ class SubTaskViewSet(mixins.RetrieveModelMixin, mixins.UpdateModelMixin, mixins.
         mission = self.request.query_params.get("mission")
         return qs.filter(mission_id=mission) if mission else qs
 
+    @action(detail=True, methods=["post"])
+    def retry(self, request, pk=None):
+        st = self.get_object()
+        try:
+            stage = services.retry_subtask(st)
+        except ValueError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_409_CONFLICT)
+        transaction.on_commit(lambda: tasks.relaunch(st, stage))
+        return Response({"stage": stage})
+
 
 class AIModelViewSet(viewsets.ModelViewSet):
-    """Gestion des paniers de modèles depuis l'interface."""
+    """Gestion des paniers depuis l'interface. Chaque modification est réécrite dans routing.yaml."""
 
     queryset = AIModel.objects.all()
     serializer_class = AIModelSerializer
+
+    def _export(self):
+        try:
+            routing_config.export_models()
+        except OSError as e:
+            raise ConfigWriteError(f"Impossible d'écrire {routing_config.path()} : {e.strerror}") from e
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        serializer.save()
+        self._export()
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        serializer.save()
+        self._export()
+
+    @transaction.atomic
+    def perform_destroy(self, instance):
+        super().perform_destroy(instance)
+        self._export()
+
+
+class RoutingView(APIView):
+    """Règles de routage, ordre de repli et budget par défaut (lus et écrits dans routing.yaml)."""
+
+    def _payload(self):
+        cfg = routing_config.read()
+        kinds = set(cfg["rules"]) | set(SubTask.objects.values_list("kind", flat=True).distinct()[:200])
+        p = routing_config.path()
+        return {
+            "rules": cfg["rules"],
+            "default": cfg["default"],
+            "fallback": cfg["fallback"],
+            "default_mission_usd": str(cfg["budget"]["default_mission_usd"]),
+            "known_kinds": sorted(kinds),
+            "file": p,
+            "writable": os.access(os.path.dirname(os.path.abspath(p)), os.W_OK),
+            "providers": {
+                # Présence seulement : les clés ne quittent jamais le serveur.
+                "anthropic": bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")),
+                "openrouter": bool(settings.OPENROUTER_API_KEY),
+                "ollama_url": settings.OLLAMA_URL,
+            },
+        }
+
+    def get(self, request):
+        return Response(self._payload())
+
+    def put(self, request):
+        ser = RoutingSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        d = ser.validated_data
+        try:
+            routing_config.save(
+                rules=d["rules"],
+                default=d["default"],
+                fallback=d["fallback"],
+                budget={"default_mission_usd": d["default_mission_usd"]},
+            )
+        except routing_config.ConfigError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        except OSError as e:
+            raise ConfigWriteError(f"Impossible d'écrire {routing_config.path()} : {e.strerror}") from e
+        return Response(self._payload())
+
+
+class CallPagination(PageNumberPagination):
+    page_size = 50
+    page_size_query_param = "page_size"
+    max_page_size = 200
+
+
+EXPORT_FIELDS = [
+    "id", "created_at", "mission_id", "subtask_id", "role", "model_name", "basket", "ok", "error", "tokens_in",
+    "tokens_out", "cost_usd", "duration_ms", "verdict", "reviewed_model_name", "system", "prompt", "response",
+]
+
+
+class CallLogViewSet(viewsets.ReadOnlyModelViewSet):
+    """Journal des appels : filtres ?mission= &subtask= &role= &basket= &ok= &q= ; export ?fmt=csv|jsonl."""
+
+    queryset = CallLog.objects.select_related("subtask")
+    pagination_class = CallPagination
+
+    def get_serializer_class(self):
+        return CallLogListSerializer if self.action == "list" else CallLogSerializer
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        p = self.request.query_params
+        if p.get("mission"):
+            qs = qs.filter(mission_id=p["mission"])
+        if p.get("subtask"):
+            qs = qs.filter(subtask_id=p["subtask"])
+        if p.get("role"):
+            qs = qs.filter(role=p["role"])
+        if p.get("basket"):
+            qs = qs.filter(basket=p["basket"])
+        if p.get("ok") in ("true", "false"):
+            qs = qs.filter(ok=p["ok"] == "true")
+        if p.get("q"):
+            q = p["q"]
+            qs = qs.filter(pk__in=CallLog.objects.filter(model_name__icontains=q).values("pk")) | qs.filter(
+                prompt__icontains=q
+            )
+        return qs.order_by("-created_at", "-id")
+
+    @action(detail=False, methods=["get"], url_path="export")
+    def export(self, request):
+        fmt = request.query_params.get("fmt", "csv")
+        if fmt not in ("csv", "jsonl"):
+            return Response({"detail": "fmt doit valoir csv ou jsonl"}, status=status.HTTP_400_BAD_REQUEST)
+        rows = self.get_queryset().values(*EXPORT_FIELDS).iterator(chunk_size=500)
+
+        def as_text(v):
+            return v.isoformat() if hasattr(v, "isoformat") else ("" if v is None else str(v))
+
+        def gen_csv():
+            buf = io.StringIO()
+            writer = csv.writer(buf)
+            writer.writerow(EXPORT_FIELDS)
+            yield "﻿" + buf.getvalue()  # BOM : ouverture correcte dans un tableur
+            for row in rows:
+                buf.seek(0)
+                buf.truncate(0)
+                writer.writerow([as_text(row[f]) for f in EXPORT_FIELDS])
+                yield buf.getvalue()
+
+        def gen_jsonl():
+            for row in rows:
+                data = dict(row)
+                data["created_at"] = as_text(data["created_at"])
+                data["cost_usd"] = as_text(data["cost_usd"])
+                yield json.dumps(data, ensure_ascii=False) + "\n"
+
+        stamp = timezone.localtime().strftime("%Y%m%d-%H%M")
+        resp = StreamingHttpResponse(
+            gen_csv() if fmt == "csv" else gen_jsonl(),
+            content_type="text/csv; charset=utf-8" if fmt == "csv" else "application/x-ndjson; charset=utf-8",
+        )
+        resp["Content-Disposition"] = f'attachment; filename="journal-{stamp}.{fmt}"'
+        return resp
 
 
 class DashboardView(APIView):
     def get(self, request):
         return Response(dashboard.dashboard())
+
+
+class StatsView(APIView):
+    def get(self, request):
+        return Response(stats.stats())

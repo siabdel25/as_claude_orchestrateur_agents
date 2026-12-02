@@ -1,0 +1,36 @@
+# Configuration du routeur — source de vérité, relue à chaud.
+# Modifiable à la main ou depuis l'interface (Réglages / Paniers) : l'interface réécrit ce fichier.
+# Paniers : claude, cloud (OpenRouter), local (Ollama / ComfyUI).
+
+# Type de sous-tâche -> panier de départ
+rules:
+  architecture: claude
+  big_context: cloud
+  code: local
+  docs: local
+  extraction: local
+  frontend: cloud
+  review: local
+  summary: local
+  tests: local
+default: local
+# Ordre de repli en cas d'échec. Les sous-tâches "sensitive" sautent toujours "cloud".
+fallback: [local, cloud, claude]
+
+budget:
+  default_mission_usd: 1.0
+
+# Modèles de chaque panier. Coûts en $ par million de jetons. Priorité : plus petit = essayé en premier.
+# Noms vérifiés le 2026-12-02 (docs Anthropic, catalogue OpenRouter, `ollama list`).
+baskets:
+  claude:
+    - {name: claude-opus-5-5, cost_in: 4.0, cost_out: 20.0, priority: 10, active: true}
+    - {name: claude-sonnet-5-5, cost_in: 2.0, cost_out: 10.0, priority: 20, active: false}
+  cloud:
+    - {name: deepseek/deepseek-v4.1-flash, cost_in: 0.051, cost_out: 0.567, priority: 10, active: true}
+    - {name: z-ai/glm-5.3, cost_in: 0.07, cost_out: 1.4, priority: 20, active: true}
+    - {name: moonshotai/kimi-k3.1-pro, cost_in: 0.253, cost_out: 8.8, priority: 30, active: true}
+    - {name: google/gemini-3.8-flash, cost_in: 0.825, cost_out: 4.125, priority: 40, active: true}
+  local:
+    - {name: "qwen3.5:9b", cost_in: 0, cost_out: 0, priority: 10, active: true}
+    - {name: "qwen2.5-coder:14b", cost_in: 0, cost_out: 0, priority: 20, active: true}

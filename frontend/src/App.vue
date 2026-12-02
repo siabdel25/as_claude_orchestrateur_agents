@@ -5,10 +5,12 @@
       <ul class="navbar-nav">
         <li class="nav-item"><router-link class="nav-link" to="/" exact-active-class="active">Tableau de bord</router-link></li>
         <li class="nav-item"><router-link class="nav-link" to="/paniers" active-class="active">Paniers</router-link></li>
+        <li class="nav-item"><router-link class="nav-link" to="/journal" active-class="active">Journal</router-link></li>
+        <li class="nav-item"><router-link class="nav-link" to="/reglages" active-class="active">Réglages</router-link></li>
       </ul>
     </div>
   </nav>
   <main class="container-fluid px-3 py-4">
-    <router-view :key="$route.fullPath" />
+    <router-view :key="$route.path" />
   </main>
 </template>

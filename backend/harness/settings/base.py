@@ -98,7 +98,7 @@ def channel_layers(redis_url):
 CHANNEL_LAYERS = channel_layers(CHANNEL_REDIS_URL)
 
 # --- Orchestrateur ------------------------------------------------------
-ROUTING_FILE = env("ROUTING_FILE", default=str(BASE_DIR / "routing.yaml"))
+ROUTING_FILE = env("ROUTING_FILE", default=str(BASE_DIR / "config" / "routing.yaml"))
 ARTIFACTS_DIR = env("ARTIFACTS_DIR", default=str(BASE_DIR / "artifacts"))
 
 OLLAMA_URL = env("OLLAMA_URL", default="http://localhost:11434/v1")

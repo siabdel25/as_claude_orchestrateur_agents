@@ -6,11 +6,12 @@ x-backend-env: &backend-env
   DATABASE_URL: postgres://${POSTGRES_USER:-harness}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD manquant dans .env}@db:5432/${POSTGRES_DB:-harness}
   CELERY_BROKER_URL: redis://redis:6379/0
   CHANNEL_REDIS_URL: redis://redis:6379/1
-  ROUTING_FILE: /app/routing.yaml
+  ROUTING_FILE: /app/config/routing.yaml
   ARTIFACTS_DIR: /app/artifacts
 
 x-backend-volumes: &backend-volumes
-  - ./backend/routing.yaml:/app/routing.yaml:ro
+  # Dossier (pas le fichier seul) : l'interface réécrit routing.yaml de façon atomique.
+  - ./backend/config:/app/config
   - artifacts:/app/artifacts
 
 services:

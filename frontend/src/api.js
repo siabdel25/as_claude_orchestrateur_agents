@@ -20,8 +20,23 @@ export default {
   runMission: (id) => http.post(`missions/${id}/run/`),
   replanMission: (id) => http.post(`missions/${id}/replan/`),
   deleteMission: (id) => http.delete(`missions/${id}/`),
+  updateMission: (id, data) => http.patch(`missions/${id}/`, data),
+  retryFailed: (id) => http.post(`missions/${id}/retry_failed/`),
   updateSubtask: (id, data) => http.patch(`subtasks/${id}/`, data),
+  retrySubtask: (id) => http.post(`subtasks/${id}/retry/`),
+  routing: () => http.get("routing/"),
+  saveRouting: (data) => http.put("routing/", data),
+  calls: (params) => http.get("calls/", { params }),
+  call: (id) => http.get(`calls/${id}/`),
+  stats: () => http.get("stats/"),
   models: () => http.get("models/"),
   saveModel: (m) => (m.id ? http.patch(`models/${m.id}/`, m) : http.post("models/", m)),
   deleteModel: (id) => http.delete(`models/${id}/`),
 };
+
+/** Lien de téléchargement du journal filtré (CSV ou JSONL). Les filtres vides sont ignorés. */
+export function exportUrl(fmt, filters = {}) {
+  const params = new URLSearchParams({ fmt });
+  for (const [k, v] of Object.entries(filters)) if (v !== "" && v != null) params.set(k, v);
+  return `/api/calls/export/?${params}`;
+}

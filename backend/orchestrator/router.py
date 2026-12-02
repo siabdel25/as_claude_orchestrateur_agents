@@ -5,50 +5,15 @@ Règles (routing.yaml, relu dès qu'il change) :
 - `fallback` donne l'ordre de repli (local -> cloud -> claude) ;
 - une sous-tâche `sensitive` ne passe JAMAIS par le panier cloud (OpenRouter).
 """
-import os
-import threading
-
-import yaml
-from django.conf import settings
-
+from . import routing_config
 from .models import AIModel, Basket
+from .routing_config import ConfigError
 
-BASKETS = {b.value for b in Basket}
-_lock = threading.Lock()
-_cache = {"path": None, "mtime": None, "rules": None}
-
-
-class RoutingError(Exception):
-    pass
-
-
-def validate_rules(data):
-    if not isinstance(data, dict):
-        raise RoutingError("routing.yaml doit contenir un dictionnaire")
-    rules = data.get("rules") or {}
-    default = data.get("default", "local")
-    fallback = data.get("fallback") or ["local", "cloud", "claude"]
-    if not isinstance(rules, dict):
-        raise RoutingError("'rules' doit être un dictionnaire type -> panier")
-    for kind, basket in rules.items():
-        if basket not in BASKETS:
-            raise RoutingError(f"Panier inconnu pour '{kind}' : {basket}")
-    if default not in BASKETS:
-        raise RoutingError(f"Panier par défaut inconnu : {default}")
-    if not isinstance(fallback, list) or any(b not in BASKETS for b in fallback) or len(set(fallback)) != len(fallback):
-        raise RoutingError("'fallback' doit être une liste de paniers distincts")
-    return {"rules": {str(k): v for k, v in rules.items()}, "default": default, "fallback": fallback}
+RoutingError = ConfigError
 
 
 def load_rules():
-    path = settings.ROUTING_FILE
-    mtime = os.path.getmtime(path)
-    with _lock:
-        if _cache["path"] != path or _cache["mtime"] != mtime:
-            with open(path, encoding="utf-8") as f:
-                _cache["rules"] = validate_rules(yaml.safe_load(f))
-            _cache.update(path=path, mtime=mtime)
-        return _cache["rules"]
+    return routing_config.read()
 
 
 def is_allowed(model, subtask):

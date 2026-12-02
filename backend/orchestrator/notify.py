@@ -10,7 +10,7 @@ from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 
 from .consumers import group_name
-from .costs import mission_spent
+from .costs import mission_spent, money
 from .models import Mission, SubTask
 
 log = logging.getLogger("orchestrator")
@@ -22,7 +22,7 @@ def mission_summary(m):
         "status": m.status,
         "error": m.error,
         "claude_cost": str(m.claude_cost),
-        "spent_usd": str(mission_spent(m)),
+        "spent_usd": money(mission_spent(m)),
         "budget_usd": str(m.budget_usd),
     }
 
