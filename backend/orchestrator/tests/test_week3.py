@@ -389,7 +389,8 @@ def test_written_file_is_readable_and_round_trips(db, routing_file):
     assert "    - {name: 'qwen3.5:9b'" in text  # un modèle par ligne, nom en premier
     routing_config.reset_cache()
     after = routing_config.read()
-    assert after["rules"] == {"tests": "local", "a:b": "cloud"} and after["baskets"] == before["baskets"]
+    non_empty = lambda b: {k: v for k, v in b.items() if v}  # noqa: E731 — l'export écrit aussi les paniers vides
+    assert after["rules"] == {"tests": "local", "a:b": "cloud"} and non_empty(after["baskets"]) == before["baskets"]
     routing_config.save(rules={})
     routing_config.reset_cache()
     assert routing_config.read()["rules"] == {}

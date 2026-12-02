@@ -1,0 +1,20 @@
+# Domaine métier « Documents » (priorité 1 du cahier des charges). Importé par `manage.py import_domains`.
+slug: documents
+name: Documents (PDF, OCR)
+description: >-
+  Lecture et extraction de PDF clients (factures, contrats, formulaires) : texte natif ou OCR,
+  puis structuration en JSON et relecture par Claude. Les données clients restent sur la machine.
+cloud_allowed: false          # « Données client : local uniquement » : jamais OpenRouter (Claude relit)
+rules:
+  pdf_text: tool              # texte des PDF natifs
+  ocr: tool                   # PDF scannés : OCRmyPDF, sinon modèle de vision local
+  extraction: local           # structurer en JSON
+  summary: local
+agents: [ocr-reader, extractor, summarizer]
+# Modèles et outils préférés, dans l'ordre (par panier).
+preferred:
+  - "tool:pdf_text"
+  - "tool:pdf_ocr"
+  - "glm-ocr:latest"
+  - "minicpm-v4.5:latest"
+  - "qwen3.5:9b"

@@ -62,25 +62,33 @@ def format_agent_file(agent):
     return f"---\n{head}\n---\n\n{agent.system_prompt.strip()}\n"
 
 
-def for_kind(kind):
-    """Premier agent actif (ordre alphabétique) qui couvre ce type de sous-tâche."""
-    for agent in Agent.objects.filter(active=True).select_related("default_model"):
+def pool(domain=None):
+    """Agents utilisables : ceux du domaine s'il en a (« Claude ne planifie qu'avec les agents du domaine »), sinon tous."""
+    qs = Agent.objects.filter(active=True).select_related("default_model")
+    if domain is not None and domain.agents.exists():
+        qs = qs.filter(domains=domain)
+    return qs
+
+
+def for_kind(kind, domain=None):
+    """Premier agent actif (ordre alphabétique) qui couvre ce type de sous-tâche, parmi ceux du domaine."""
+    for agent in pool(domain):
         if kind in (agent.kinds or []):
             return agent
     return None
 
 
-def catalog():
-    """Liste courte des agents actifs pour le prompt du planificateur."""
+def catalog(domain=None):
+    """Liste courte des agents pour le prompt du planificateur."""
     lines = []
-    for a in Agent.objects.filter(active=True):
+    for a in pool(domain):
         if a.kinds:
             lines.append(f"- {a.slug} (types : {', '.join(a.kinds)}) : {a.description}")
     return "\n".join(lines)
 
 
-def agent_kinds():
+def agent_kinds(domain=None):
     kinds = set()
-    for a in Agent.objects.filter(active=True):
+    for a in pool(domain):
         kinds.update(a.kinds or [])
     return kinds

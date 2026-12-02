@@ -22,8 +22,10 @@ PLAN_SCHEMA = {
                     "acceptance": {"type": "string"},
                     "sensitive": {"type": "boolean"},
                     "depends_on": {"type": "array", "items": {"type": "string"}},
+                    "inputs": {"type": "array", "items": {"type": "string"}},
+                    "outputs": {"type": "array", "items": {"type": "string"}},
                 },
-                "required": ["ref", "kind", "instruction", "acceptance", "sensitive", "depends_on"],
+                "required": ["ref", "kind", "instruction", "acceptance", "sensitive", "depends_on", "inputs", "outputs"],
                 "additionalProperties": False,
             },
         }
@@ -102,6 +104,8 @@ def parse_plan(text):
                 "acceptance": str(raw.get("acceptance") or "").strip(),
                 "sensitive": bool(raw.get("sensitive", False)),
                 "depends_on": [str(d) for d in depends],
+                "inputs": clean_inputs(raw.get("inputs")),
+                "outputs": clean_outputs(raw.get("outputs")),
             }
         )
     for st in plan:
@@ -114,6 +118,26 @@ def parse_plan(text):
     if cycle:
         raise PlanError(f"Dépendances circulaires : {' -> '.join(cycle)}")
     return plan
+
+
+def clean_inputs(values):
+    """Chemins relatifs à la mission (input/… ou work/…), sans remontée ; les autres sont ignorés."""
+    out = []
+    for v in values or []:
+        p = str(v).strip().lstrip("./")
+        if p.split("/", 1)[0] in ("input", "work") and ".." not in p.split("/") and p not in out:
+            out.append(p)
+    return out
+
+
+def clean_outputs(values):
+    """Noms de fichiers simples (sans dossier)."""
+    out = []
+    for v in values or []:
+        name = str(v).strip().replace("\\", "/").split("/")[-1]
+        if name and name not in (".", "..") and name not in out:
+            out.append(name[:120])
+    return out
 
 
 def find_cycle(graph):

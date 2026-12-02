@@ -5,6 +5,8 @@
 # Type de sous-tâche -> panier de départ
 rules:
   architecture: claude
+  ocr: tool
+  pdf_text: tool
   image: local
   music: local
   video: local
@@ -17,8 +19,9 @@ rules:
   summary: local
   tests: local
 default: local
-# Ordre de repli en cas d'échec. Les sous-tâches "sensitive" sautent toujours "cloud".
-fallback: [local, cloud, claude]
+# Ordre de repli en cas d'échec : un outil (sans IA) passe en premier quand il couvre le type de sous-tâche.
+# Les sous-tâches "sensitive" (et celles d'un domaine sans cloud) sautent toujours "cloud".
+fallback: [tool, local, cloud, claude]
 
 budget:
   default_mission_usd: 1.0
@@ -28,6 +31,10 @@ budget:
 # qwen2.5-coder:14b à 16k (9,7 Go) — au-delà il déborde sur le CPU. Sans num_ctx : OLLAMA_NUM_CTX (16k).
 # Noms vérifiés le 2026-12-02 (docs Anthropic, catalogue OpenRouter, `ollama list`).
 baskets:
+  tool:
+    # Outils Python sans IA (orchestrator/tools.py) : gratuits, essayés avant les modèles.
+    - {name: "tool:pdf_text", cost_in: 0, cost_out: 0, priority: 10, active: true}
+    - {name: "tool:pdf_ocr", cost_in: 0, cost_out: 0, priority: 20, active: true}
   claude:
     - {name: claude-opus-5-5, cost_in: 4.0, cost_out: 20.0, priority: 10, active: true}
     - {name: claude-sonnet-5-5, cost_in: 2.0, cost_out: 10.0, priority: 20, active: false}
@@ -39,6 +46,9 @@ baskets:
   local:
     - {name: "qwen3.5:9b", cost_in: 0, cost_out: 0, priority: 10, num_ctx: 65536, active: true}
     - {name: "qwen2.5-coder:14b", cost_in: 0, cost_out: 0, priority: 20, num_ctx: 16384, active: true}
+    # Vision / OCR (pages de PDF rendues en images) : préférés par le domaine Documents.
+    - {name: "glm-ocr:latest", cost_in: 0, cost_out: 0, priority: 30, num_ctx: 16384, vision: true, active: true}
+    - {name: "minicpm-v4.5:latest", cost_in: 0, cost_out: 0, priority: 40, num_ctx: 16384, vision: true, active: true}
     # ComfyUI (sur l'hôte) : workflow config/workflows/z-image-turbo.json, types média uniquement.
     - {name: "comfy:z-image-turbo", cost_in: 0, cost_out: 0, priority: 50, active: true}
     - {name: "comfy:wan22-video", cost_in: 0, cost_out: 0, priority: 60, active: true}

@@ -4,25 +4,30 @@ import json
 import os
 
 from django.conf import settings
+from django.conf import settings as dj_settings
 from django.db import transaction
 from django.db.models import DecimalField, OuterRef, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
 from django.http import FileResponse, Http404, StreamingHttpResponse
 from django.utils import timezone
+from django.utils.text import slugify
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import APIException
 from rest_framework.pagination import PageNumberPagination
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from . import artifacts, dashboard, notify, routing_config, services, stats, tasks
-from .models import Agent, AIModel, CallLog, Mission, MissionStatus, SubTask, SubTaskStatus
+from . import artifacts, dashboard, missionfiles, notify, routing_config, services, stats, tasks
+from .models import Agent, AIModel, CallLog, Client, Domain, Mission, MissionStatus, SubTask, SubTaskStatus
 from .serializers import (
     AgentSerializer,
     AIModelSerializer,
     CallLogListSerializer,
     CallLogSerializer,
+    ClientSerializer,
+    DomainSerializer,
     MissionSerializer,
     RoutingSerializer,
     SubTaskSerializer,
@@ -41,20 +46,85 @@ def _spent_subquery():
     return Coalesce(Subquery(calls), Value(0), output_field=DecimalField(max_digits=12, decimal_places=6))
 
 
+UPLOAD_STATUSES = (MissionStatus.DRAFT, MissionStatus.PLANNED, MissionStatus.FAILED)
+
+
+def save_uploads(mission, uploaded):
+    """Enregistre des fichiers dans input/ (nom nettoyé, jamais d'écrasement). Lève ValueError si un fichier est trop gros."""
+    limit = dj_settings.MAX_UPLOAD_MB * 1024 * 1024
+    for f in uploaded:
+        if f.size > limit:
+            raise ValueError(f"{f.name} dépasse {dj_settings.MAX_UPLOAD_MB} Mo")
+    saved = []
+    target_dir = artifacts.area(mission.pk, "input")
+    for f in uploaded:
+        target = artifacts.unique_name(target_dir, f.name)
+        with open(target, "wb") as out:
+            for chunk in f.chunks():
+                out.write(chunk)
+        saved.append(str(target.relative_to(artifacts.mission_dir(mission.pk))))
+    return saved
+
+
+def default_client():
+    client, _ = Client.objects.get_or_create(slug="default", defaults={"name": "Par défaut"})
+    return client
+
+
 class MissionViewSet(viewsets.ModelViewSet):
-    queryset = Mission.objects.prefetch_related("subtasks__model").order_by("-created_at")
+    """Missions. Création en JSON, ou en multipart avec des fichiers joints (champ `files`, plusieurs autorisés)."""
+
+    queryset = Mission.objects.prefetch_related("subtasks__model", "subtasks__agent").select_related("client", "domain")
     serializer_class = MissionSerializer
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
 
     def get_queryset(self):
-        return super().get_queryset().annotate(spent=_spent_subquery())
+        return super().get_queryset().annotate(spent=_spent_subquery()).order_by("-created_at")
 
-    def perform_create(self, serializer):
+    def create(self, request, *args, **kwargs):
+        uploaded = request.FILES.getlist("files")
+        data = {k: v for k, v in request.data.items() if k != "files"}
+        serializer = self.get_serializer(data=data)
+        serializer.is_valid(raise_exception=True)
         extra = {}
-        if "budget_usd" not in self.request.data:
+        if "budget_usd" not in data:
             extra["budget_usd"] = routing_config.read()["budget"]["default_mission_usd"]
-        m = serializer.save(**extra)
+        if not serializer.validated_data.get("client"):
+            extra["client"] = default_client()
+        try:
+            with transaction.atomic():
+                m = serializer.save(**extra)
+                save_uploads(m, uploaded)
+        except ValueError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
         transaction.on_commit(lambda: tasks.plan_mission.delay(m.pk))
+        return Response(self.get_serializer(m).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["post"], url_path="files/upload")
+    def upload(self, request, pk=None):
+        """Ajoute des fichiers d'entrée (avant lancement) ; redemandez un plan pour qu'ils soient pris en compte."""
+        m = self.get_object()
+        if m.status not in UPLOAD_STATUSES:
+            return Response({"detail": "Mission déjà lancée : fichiers non modifiables"}, status=status.HTTP_409_CONFLICT)
+        uploaded = request.FILES.getlist("files")
+        if not uploaded:
+            return Response({"detail": "Aucun fichier (champ « files »)"}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            saved = save_uploads(m, uploaded)
+        except ValueError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"saved": saved}, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["get"], url_path="files/zip")
+    def zip(self, request, pk=None):
+        """Archive zip des livrables (output/), ou d'une autre zone (?area=input|work)."""
+        m = self.get_object()
+        area = request.query_params.get("area", "output")
+        if area not in artifacts.AREAS:
+            return Response({"detail": "Zone inconnue"}, status=status.HTTP_400_BAD_REQUEST)
+        buf = missionfiles.zip_area(m.pk, area)
+        return FileResponse(buf, as_attachment=True, filename=f"mission-{m.pk}-{area}.zip", content_type="application/zip")
 
     def perform_update(self, serializer):
         m = serializer.save()
@@ -167,6 +237,22 @@ class AIModelViewSet(viewsets.ModelViewSet):
     def perform_destroy(self, instance):
         super().perform_destroy(instance)
         self._export()
+
+
+class ClientViewSet(viewsets.ModelViewSet):
+    queryset = Client.objects.all()
+    serializer_class = ClientSerializer
+
+    def perform_create(self, serializer):
+        name = serializer.validated_data.get("name", "")
+        serializer.save(slug=serializer.validated_data.get("slug") or slugify(name)[:80])
+
+
+class DomainViewSet(viewsets.ModelViewSet):
+    """Domaines métier : agents, modèles préférés (ordre), règles de routage et confidentialité."""
+
+    queryset = Domain.objects.prefetch_related("agents", "preferred__model")
+    serializer_class = DomainSerializer
 
 
 class AgentViewSet(viewsets.ModelViewSet):

@@ -78,9 +78,15 @@ class FakeLLM:
         self.queues[basket].extend(items)
         return self
 
-    def __call__(self, basket, model, system, prompt, *, json_schema=None, effort=None, num_ctx=None, workdir=None):
+    def __call__(self, basket, model, system, prompt, *, json_schema=None, effort=None, num_ctx=None, workdir=None,
+                 files=None, images=None):
+        if basket == "tool":  # les outils (sans IA) s'exécutent pour de vrai
+            from orchestrator.tools import call_tool
+
+            return call_tool(model, files=files, workdir=workdir)
         self.calls.append(
-            {"basket": basket, "model": model, "system": system, "prompt": prompt, "schema": json_schema, "num_ctx": num_ctx, "workdir": workdir}
+            {"basket": basket, "model": model, "system": system, "prompt": prompt, "schema": json_schema, "num_ctx": num_ctx,
+             "workdir": workdir, "files": files, "images": images}
         )
         if not self.queues[basket]:
             raise AssertionError(f"Appel inattendu au panier {basket} ({model})")

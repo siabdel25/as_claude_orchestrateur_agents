@@ -35,7 +35,7 @@ def test_repository_routing_file_is_valid():
 
     cfg = validate(yaml.safe_load((Path(__file__).resolve().parents[2] / "config" / "routing.yaml").read_text()))
     assert cfg["baskets"]["claude"][0]["name"] == "claude-opus-5-5"
-    assert cfg["fallback"] == ["local", "cloud", "claude"]
+    assert cfg["fallback"] == ["tool", "local", "cloud", "claude"]
     comfy = [m for m in cfg["baskets"]["local"] if m["name"].startswith("comfy:")]
     workflows = Path(__file__).resolve().parents[2] / "config" / "workflows"
     assert {m["name"] for m in comfy} == {"comfy:z-image-turbo", "comfy:wan22-video", "comfy:ace-step-music"}

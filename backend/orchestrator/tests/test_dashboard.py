@@ -53,6 +53,7 @@ def test_dashboard_endpoint(baskets, mission, make_subtask, mocker):
 
     data = APIClient().get("/api/dashboard/").json()
     assert data["counts"] == {"running": 1}
-    assert data["spent_today"] == {"claude": "0.500000", "cloud": "0.250000", "local": "0.000000", "total": "0.750000"}
+    assert data["spent_today"] == {"claude": "0.500000", "cloud": "0.250000", "local": "0.000000", "tool": "0.000000",
+                                   "total": "0.750000"}
     assert data["active"][0]["subtasks"] == 2 and data["active"][0]["done"] == 1
     assert data["active"][0]["spent_usd"] == "9.750000"

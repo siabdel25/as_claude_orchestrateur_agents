@@ -4,7 +4,7 @@ import logging
 from django.conf import settings
 from django.db import transaction
 
-from . import agents, connectors, notify, prompts, router
+from . import agents, artifacts, connectors, missionfiles, notify, prompts, router, tools
 from .calllog import logged_call
 from .costs import over_budget
 from .models import TERMINAL_STATUSES, Basket, CallRole, Mission, MissionStatus, SubTask, SubTaskStatus
@@ -27,13 +27,18 @@ def plan_mission(mission):
     if over_budget(mission):
         return _fail_mission(mission, f"{BUDGET_MSG} : planification impossible. Augmentez le budget.")
     lead = router.lead_model()
-    kinds = set(router.load_rules()["rules"]) | agents.agent_kinds() | settings.MEDIA_KINDS | {"other"}
+    domain = mission.domain if mission.domain_id and mission.domain.active else None
+    kinds = set(router.load_rules()["rules"]) | agents.agent_kinds(domain) | settings.MEDIA_KINDS | tools.kinds()
+    kinds |= set((domain.rules or {}) if domain else {}) | {"other"}
     try:
         res, _, _ = logged_call(
             mission_id=mission.pk,
             role=CallRole.PLAN,
             model=lead,
-            system=prompts.planner_system(kinds, settings.MAX_SUBTASKS, agents.catalog()),
+            system=prompts.planner_system(
+                kinds, settings.MAX_SUBTASKS, agents.catalog(domain), tools.catalog(),
+                missionfiles.planner_block(mission.pk), domain,
+            ),
             prompt=mission.prompt,
             json_schema=PLAN_SCHEMA,
             effort=settings.CLAUDE_PLAN_EFFORT,
@@ -49,7 +54,8 @@ def plan_mission(mission):
         mission.refresh_from_db()
         mission.subtasks.all().delete()
         SubTask.objects.bulk_create(
-            SubTask(mission=mission, position=i, agent=agents.for_kind(st["kind"]), **st) for i, st in enumerate(plan)
+            SubTask(mission=mission, position=i, agent=agents.for_kind(st["kind"], domain), **st)
+            for i, st in enumerate(plan)
         )
         mission.plan = plan
         mission.status = MissionStatus.PLANNED
@@ -93,35 +99,51 @@ def execute_subtask(st, resume=False):
         return st
     st.refresh_from_db()
     notify.push_subtask(st.pk)
-    prompt = prompts.execution_prompt(st, dependencies_of(st), settings.DEP_RESULT_CHARS)
+    deps = dependencies_of(st)
+    files = missionfiles.subtask_files(st)
+    mission_root = artifacts.mission_dir(st.mission_id)
+    workdir = artifacts.area(st.mission_id, "work") / st.ref
     system = st.agent.system_prompt if st.agent_id and st.agent.active else prompts.EXECUTOR
     errors, blocked = [], False
     for model in router.candidates(st):
-        if model.basket != Basket.LOCAL and over_budget(st.mission):
+        if model.basket in (Basket.CLOUD, Basket.CLAUDE) and over_budget(st.mission):
             blocked = True
             errors.append(f"{model} : {BUDGET_MSG.lower()}")
             continue
+        mechanical = router.is_tool(model) or router.is_comfy(model)
+        block, images = ("", [])
+        if files and not mechanical:
+            block, images = missionfiles.attachments(files, mission_root, vision=model.vision)
+        wants_json = bool(st.outputs) and not mechanical
+        prompt = prompts.execution_prompt(
+            st, deps, settings.DEP_RESULT_CHARS, block,
+            missionfiles.output_instruction(st.outputs) if wants_json else "",
+        )
         role = CallRole.TAKEOVER if model.basket == Basket.CLAUDE else CallRole.EXEC
         try:
             res, c, _ = logged_call(
                 mission_id=st.mission_id, subtask_id=st.pk, role=role, model=model,
-                system=system, prompt=prompt,
+                system=system, prompt=prompt, workdir=workdir, files=files, images=images or None,
+                json_schema=missionfiles.OUTPUT_SCHEMA if wants_json and model.basket != Basket.CLOUD else None,
             )
         except connectors.ConnectorError as e:
             log.warning("Sous-tâche %s : échec sur %s (%s), repli", st.pk, model, e)
             errors.append(f"{model} : {e}")
             continue
+        text = res.text
+        if wants_json:
+            result, produced = missionfiles.parse_output(text, st.outputs)
+            written = missionfiles.write_outputs(st.mission_id, st.ref, produced)
+            text = result + ("\n\nFichiers produits :\n" + "\n".join(f"- {w}" for w in written) if written else "")
         st.model = model
-        st.result = res.text
+        st.result = text
         st.tokens_in += res.tokens_in
         st.tokens_out += res.tokens_out
         st.cost_usd += c
         st.error = ""
-        # Pas de relecture par Claude pour son propre travail, ni pour des fichiers média
-        # (la validation visuelle par Claude viendra avec le domaine Visuels produits).
-        st.status = (
-            SubTaskStatus.DONE if model.basket == Basket.CLAUDE or router.is_comfy(model) else SubTaskStatus.TO_REVIEW
-        )
+        # Pas de relecture par Claude pour son propre travail, ni pour un outil (mécanique, sans interprétation),
+        # ni pour des fichiers média (la validation visuelle par Claude viendra avec le domaine Visuels produits).
+        st.status = SubTaskStatus.DONE if model.basket == Basket.CLAUDE or mechanical else SubTaskStatus.TO_REVIEW
         st.save()
         notify.push_subtask(st.pk)
         return st
@@ -159,7 +181,7 @@ def _review(st):
     try:
         res, _, entry = logged_call(
             mission_id=st.mission_id, subtask_id=st.pk, role=CallRole.REVIEW, model=lead,
-            system=prompts.REVIEWER, prompt=prompts.review_prompt(st),
+            system=prompts.REVIEWER, prompt=prompts.review_prompt(st, missionfiles.produced_block(st)),
             json_schema=REVIEW_SCHEMA, effort=settings.CLAUDE_REVIEW_EFFORT,
             reviewed_model_name=st.model.name if st.model else "",
         )
@@ -199,7 +221,9 @@ def _review(st):
             res, c, _ = logged_call(
                 mission_id=st.mission_id, subtask_id=st.pk, role=CallRole.TAKEOVER, model=lead,
                 system=prompts.TAKEOVER,
-                prompt=prompts.takeover_prompt(st, dependencies_of(st), settings.DEP_RESULT_CHARS),
+                prompt=prompts.takeover_prompt(st, dependencies_of(st), settings.DEP_RESULT_CHARS)
+                + ("\n\n" + missionfiles.attachments(missionfiles.subtask_files(st), artifacts.mission_dir(st.mission_id))[0]
+                   if missionfiles.subtask_files(st) else ""),
             )
         except connectors.ConnectorError as e:
             st.status = SubTaskStatus.FAILED
@@ -294,6 +318,7 @@ def finish_mission_if_complete(mission_id):
         Mission.objects.filter(pk=mission_id, status=MissionStatus.RUNNING).update(
             status=MissionStatus.DONE, result=validated[0].result, error=""
         )
+        missionfiles.publish(Mission.objects.get(pk=mission_id))
         notify.push_mission(mission_id)
         return "done"
     return "assemble"
@@ -327,6 +352,7 @@ def assemble_mission(mission_id):
         mission.error = ""
     mission.status = MissionStatus.DONE
     mission.save(update_fields=["result", "error", "status", "updated_at"])
+    missionfiles.publish(mission)
     notify.push_mission(mission.pk)
     return mission
 

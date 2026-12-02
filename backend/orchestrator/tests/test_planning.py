@@ -15,7 +15,8 @@ def test_plan_object_form():
 def test_plan_list_form_in_code_fence():
     text = '```json\n[{"kind": "summary", "instruction": "Résume"}]\n```'
     plan = parse_plan(text)
-    assert plan == [{"ref": "t1", "kind": "summary", "instruction": "Résume", "acceptance": "", "sensitive": False, "depends_on": []}]
+    assert plan == [{"ref": "t1", "kind": "summary", "instruction": "Résume", "acceptance": "", "sensitive": False,
+                     "depends_on": [], "inputs": [], "outputs": []}]
 
 
 def test_plan_with_leading_prose():

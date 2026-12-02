@@ -11,9 +11,15 @@ Pour chaque sous-tâche, fournis :
 - acceptance : les critères qui permettront de valider le résultat ;
 - sensitive : true si la sous-tâche manipule des données clients, personnelles ou secrètes ;
 - depends_on : refs des sous-tâches dont le résultat est nécessaire ; leurs résultats seront transmis à celle-ci.
-  Les sous-tâches sans dépendance entre elles s'exécutent en parallèle.
+  Les sous-tâches sans dépendance entre elles s'exécutent en parallèle ;
+- inputs : fichiers que la sous-tâche doit lire (input/<nom> pour les fichiers fournis, work/<ref>/<nom> pour ceux
+  produits par une autre sous-tâche, à mettre aussi dans depends_on) ; liste vide sinon ;
+- outputs : noms des fichiers que la sous-tâche doit produire (ex. ["facture1.json"]) ; liste vide sinon.
 
-Fais le moins de sous-tâches possible (entre 1 et {max_subtasks}).{agents}"""
+Pour les étapes mécaniques (extraire le texte d'un PDF, OCR…), choisis un type couvert par un outil : il est plus
+rapide, gratuit et fiable ; garde les modèles pour comprendre, structurer et rédiger.
+
+Fais le moins de sous-tâches possible (entre 1 et {max_subtasks}).{tools}{agents}{files}"""
 
 EXECUTOR = """Tu es un exécutant rigoureux. Réalise exactement la consigne. \
 Réponds uniquement avec le livrable demandé, sans préambule."""
@@ -31,13 +37,21 @@ TAKEOVER = """Tu reprends une sous-tâche que l'agent exécutant n'a pas réussi
 Produis toi-même le livrable complet et correct. Réponds uniquement avec le livrable."""
 
 
-def planner_system(kinds, max_subtasks, agents_catalog=""):
+def planner_system(kinds, max_subtasks, agents_catalog="", tools_catalog="", files_block="", domain=None):
     agents = (
         "\n\nAgents spécialisés disponibles (choisis de préférence leurs types) :\n" + agents_catalog
         if agents_catalog
         else ""
     )
-    return PLANNER.format(kinds=", ".join(sorted(kinds)), max_subtasks=max_subtasks, agents=agents)
+    tools = "\n\nOutils disponibles (sans IA, essayés en premier) :\n" + tools_catalog if tools_catalog else ""
+    files = "\n\n" + files_block if files_block else ""
+    text = PLANNER.format(kinds=", ".join(sorted(kinds)), max_subtasks=max_subtasks, agents=agents, tools=tools,
+                          files=files)
+    if domain is not None:
+        text += f"\n\nDomaine de la mission : {domain.name}. {domain.description}".rstrip()
+        if not domain.cloud_allowed:
+            text += "\nDonnées confidentielles : elles restent sur la machine (aucun envoi au cloud)."
+    return text
 
 
 def _clip(text, limit):
@@ -52,11 +66,15 @@ def dependencies_block(dependencies, limit):
     return "Résultats des étapes précédentes, à utiliser :\n\n" + "\n\n".join(parts)
 
 
-def execution_prompt(st, dependencies=(), dep_limit=6000):
+def execution_prompt(st, dependencies=(), dep_limit=6000, files_block="", output_note=""):
     parts = [st.instruction]
     deps = dependencies_block(dependencies, dep_limit)
     if deps:
         parts.append(deps)
+    if files_block:
+        parts.append(files_block)
+    if output_note:
+        parts.append(output_note)
     if st.acceptance:
         parts.append(f"Critères de validation :\n{st.acceptance}")
     if st.feedback and st.result:
@@ -65,12 +83,15 @@ def execution_prompt(st, dependencies=(), dep_limit=6000):
     return "\n\n".join(parts)
 
 
-def review_prompt(st):
-    return (
+def review_prompt(st, produced=""):
+    text = (
         f"Consigne :\n{st.instruction}\n\n"
         f"Critères de validation :\n{st.acceptance or '(aucun)'}\n\n"
         f"Résultat de l'agent ({st.model.name if st.model else 'inconnu'}) :\n{st.result}"
     )
+    if produced:
+        text += f"\n\nFichiers produits par l'agent :\n{produced}"
+    return text
 
 
 def assemble_prompt(mission, subtasks, limit=12000):

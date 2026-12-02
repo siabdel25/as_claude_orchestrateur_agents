@@ -5,7 +5,9 @@ from .api import (
     AgentViewSet,
     AIModelViewSet,
     CallLogViewSet,
+    ClientViewSet,
     DashboardView,
+    DomainViewSet,
     MissionViewSet,
     RoutingView,
     StatsView,
@@ -18,6 +20,8 @@ router.register("subtasks", SubTaskViewSet)
 router.register("models", AIModelViewSet)
 router.register("calls", CallLogViewSet)
 router.register("agents", AgentViewSet)
+router.register("clients", ClientViewSet)
+router.register("domains", DomainViewSet)
 
 urlpatterns = [
     path("dashboard/", DashboardView.as_view(), name="dashboard"),

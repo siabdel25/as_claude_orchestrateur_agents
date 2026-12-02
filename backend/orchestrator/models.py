@@ -7,6 +7,7 @@ class Basket(models.TextChoices):
     CLAUDE = "claude", "Claude"
     CLOUD = "cloud", "Cloud économique (OpenRouter)"
     LOCAL = "local", "Local (Ollama / ComfyUI)"
+    TOOL = "tool", "Outil (sans IA)"
 
 
 class AIModel(models.Model):
@@ -20,6 +21,7 @@ class AIModel(models.Model):
     context_length = models.PositiveIntegerField(
         null=True, blank=True, help_text="Modèles locaux : taille du contexte (num_ctx). Vide = OLLAMA_NUM_CTX."
     )
+    vision = models.BooleanField(default=False, help_text="Accepte des images (pages de PDF rendues en images)")
     active = models.BooleanField(default=True)
 
     class Meta:
@@ -27,6 +29,18 @@ class AIModel(models.Model):
 
     def __str__(self):
         return f"{self.basket}:{self.name}"
+
+
+class Client(models.Model):
+    slug = models.SlugField(max_length=80, unique=True)
+    name = models.CharField(max_length=150)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
 
 
 class MissionStatus(models.TextChoices):
@@ -40,6 +54,8 @@ class MissionStatus(models.TextChoices):
 
 
 class Mission(models.Model):
+    client = models.ForeignKey(Client, null=True, blank=True, on_delete=models.PROTECT, related_name="missions")
+    domain = models.ForeignKey("Domain", null=True, blank=True, on_delete=models.PROTECT, related_name="missions")
     prompt = models.TextField()
     status = models.CharField(max_length=20, choices=MissionStatus.choices, default=MissionStatus.DRAFT)
     plan = models.JSONField(null=True, blank=True)
@@ -80,6 +96,40 @@ class Agent(models.Model):
         return self.slug
 
 
+class Domain(models.Model):
+    """Domaine métier : sa boîte à outils (agents, modèles préférés par panier, règles) prime sur routing.yaml."""
+
+    slug = models.SlugField(max_length=80, unique=True)
+    name = models.CharField(max_length=150)
+    description = models.TextField(blank=True)
+    agents = models.ManyToManyField(Agent, blank=True, related_name="domains")
+    rules = models.JSONField(default=dict, blank=True)  # type de sous-tâche -> panier (prime sur routing.yaml)
+    cloud_allowed = models.BooleanField(
+        default=True, help_text="Faux : aucune sous-tâche ni aucun fichier du domaine ne part vers OpenRouter"
+    )
+    active = models.BooleanField(default=True)
+    source = models.CharField(max_length=255, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.slug
+
+
+class DomainModel(models.Model):
+    """Modèle préféré d'un domaine dans un panier (rang : plus petit = essayé en premier)."""
+
+    domain = models.ForeignKey(Domain, on_delete=models.CASCADE, related_name="preferred")
+    model = models.ForeignKey(AIModel, on_delete=models.CASCADE, related_name="domain_preferences")
+    rank = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["domain", "rank", "id"]
+        constraints = [models.UniqueConstraint(fields=["domain", "model"], name="unique_model_per_domain")]
+
+
 class SubTaskStatus(models.TextChoices):
     PENDING = "pending", "En attente"
     QUEUED = "queued", "En file"
@@ -102,6 +152,8 @@ class SubTask(models.Model):
     instruction = models.TextField()
     acceptance = models.TextField(blank=True)  # critères de validation donnés par Claude
     depends_on = models.JSONField(default=list, blank=True)
+    inputs = models.JSONField(default=list, blank=True)  # chemins de fichiers lus (input/…, work/…)
+    outputs = models.JSONField(default=list, blank=True)  # noms des fichiers à produire dans work/<ref>/
     sensitive = models.BooleanField(default=False)
     model = models.ForeignKey(AIModel, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     agent = models.ForeignKey(Agent, null=True, blank=True, on_delete=models.SET_NULL, related_name="subtasks")

@@ -313,7 +313,7 @@ def test_comfy_result_skips_text_review(baskets, comfy_model, make_subtask, llm)
     llm.push("local", "Fichiers produits :\n- work/image.png")
     st = services.execute_subtask(make_subtask(kind="image"))
     assert st.status == SubTaskStatus.DONE and st.model == comfy_model
-    assert llm.calls[0]["workdir"] == artifacts.area(st.mission_id, "work")
+    assert llm.calls[0]["workdir"] == artifacts.area(st.mission_id, "work") / st.ref
 
 
 def write_workflow(name="z-image", content=None):

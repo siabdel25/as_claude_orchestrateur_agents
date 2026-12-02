@@ -19,6 +19,7 @@ DEFAULT_QUEUE = "celery"
 
 
 def queue_for(st):
+    """File `gpu` si le premier exécutant est local (Ollama, ComfyUI) ; sinon `celery` (outils, cloud, Claude)."""
     models = router.candidates(st)
     return GPU_QUEUE if models and models[0].basket == Basket.LOCAL else DEFAULT_QUEUE
 

@@ -19,11 +19,14 @@ def base_url():
     return url[:-3] if url.endswith("/v1") else url
 
 
-def call_ollama(model, system, prompt, *, num_ctx=None):
+def call_ollama(model, system, prompt, *, num_ctx=None, images=None, json_schema=None):
     messages = []
     if system:
         messages.append({"role": "system", "content": system})
-    messages.append({"role": "user", "content": prompt})
+    user = {"role": "user", "content": prompt}
+    if images:
+        user["images"] = list(images)  # base64 : modèles de vision (pages de PDF, photos)
+    messages.append(user)
     payload = {
         "model": model,
         "messages": messages,
@@ -32,6 +35,8 @@ def call_ollama(model, system, prompt, *, num_ctx=None):
     }
     if settings.OLLAMA_THINK is not None:
         payload["think"] = settings.OLLAMA_THINK
+    if json_schema:
+        payload["format"] = json_schema  # sortie JSON contrainte par Ollama
     try:
         r = httpx.post(f"{base_url()}/api/chat", json=payload, timeout=settings.LLM_TIMEOUT)
     except httpx.HTTPError as e:

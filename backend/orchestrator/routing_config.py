@@ -53,7 +53,7 @@ def validate(data):
         raise ConfigError("Le fichier de routage doit contenir un dictionnaire")
     rules = data.get("rules") or {}
     default = data.get("default", "local")
-    fallback = data.get("fallback") or ["local", "cloud", "claude"]
+    fallback = data.get("fallback") or ["tool", "local", "cloud", "claude"]
     if not isinstance(rules, dict):
         raise ConfigError("'rules' doit être un dictionnaire type -> panier")
     clean_rules = {}
@@ -101,6 +101,7 @@ def validate(data):
                         "cost_out": _number(item.get("cost_out", 0), f"{name}.cost_out"),
                         "priority": priority,
                         "num_ctx": num_ctx,
+                        "vision": bool(item.get("vision", False)),
                         "active": bool(item.get("active", True)),
                     }
                 )
@@ -145,7 +146,7 @@ def sync_models(baskets):
             for item in items:
                 names.add(item["name"])
                 defaults = {k: item[k] for k in ("cost_in", "cost_out", "priority", "active")}
-                defaults |= {"basket": basket, "context_length": item["num_ctx"]}
+                defaults |= {"basket": basket, "context_length": item["num_ctx"], "vision": item["vision"]}
                 try:
                     with transaction.atomic():
                         AIModel.objects.update_or_create(name=item["name"], defaults=defaults)
@@ -195,6 +196,7 @@ def _to_yaml(config):
                     "cost_out": float(m["cost_out"]),
                     "priority": int(m["priority"]),
                     **({"num_ctx": int(m["num_ctx"])} if m.get("num_ctx") else {}),
+                    **({"vision": True} if m.get("vision") else {}),
                     "active": bool(m["active"]),
                 }
                 lines.append(f"    - {_flow(entry)}")
@@ -240,7 +242,7 @@ def models_as_baskets():
         out[m.basket].append(
             {
                 "name": m.name, "cost_in": m.cost_in, "cost_out": m.cost_out, "priority": m.priority,
-                "num_ctx": m.context_length, "active": m.active,
+                "num_ctx": m.context_length, "vision": m.vision, "active": m.active,
             }
         )
     return out

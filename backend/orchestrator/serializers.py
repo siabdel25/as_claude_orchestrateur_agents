@@ -4,13 +4,13 @@ from rest_framework import serializers
 
 from . import router
 from .costs import mission_spent, money
-from .models import Agent, AIModel, Basket, CallLog, Mission, MissionStatus, SubTask
+from .models import Agent, AIModel, Basket, CallLog, Client, Domain, DomainModel, Mission, MissionStatus, SubTask
 
 
 class AIModelSerializer(serializers.ModelSerializer):
     class Meta:
         model = AIModel
-        fields = ["id", "name", "basket", "cost_in", "cost_out", "priority", "context_length", "active"]
+        fields = ["id", "name", "basket", "cost_in", "cost_out", "priority", "context_length", "vision", "active"]
         extra_kwargs = {"context_length": {"min_value": 512, "max_value": 1_048_576}}
 
 
@@ -23,13 +23,24 @@ class SubTaskSerializer(serializers.ModelSerializer):
         model = SubTask
         fields = [
             "id", "mission", "position", "ref", "kind", "instruction", "acceptance", "depends_on", "sensitive",
-            "model", "model_name", "basket", "agent", "agent_slug", "status", "result", "feedback", "error", "attempts",
+            "inputs", "outputs", "model", "model_name", "basket", "agent", "agent_slug", "status", "result", "feedback",
+            "error", "attempts",
             "tokens_in", "tokens_out", "cost_usd", "updated_at",
         ]
         read_only_fields = [
             "mission", "position", "ref", "depends_on", "status", "result", "feedback", "error", "attempts",
             "tokens_in", "tokens_out", "cost_usd", "updated_at",
         ]
+
+    def validate_inputs(self, value):
+        from .planning import clean_inputs
+
+        return clean_inputs(value)
+
+    def validate_outputs(self, value):
+        from .planning import clean_outputs
+
+        return clean_outputs(value)
 
     def validate(self, attrs):
         inst = self.instance
@@ -55,12 +66,20 @@ class SubTaskSerializer(serializers.ModelSerializer):
 class MissionSerializer(serializers.ModelSerializer):
     subtasks = SubTaskSerializer(many=True, read_only=True)
     spent_usd = serializers.SerializerMethodField()
+    client = serializers.SlugRelatedField(
+        slug_field="slug", queryset=Client.objects.all(), required=False, allow_null=True
+    )
+    domain = serializers.SlugRelatedField(
+        slug_field="slug", queryset=Domain.objects.filter(active=True), required=False, allow_null=True
+    )
+    domain_name = serializers.CharField(source="domain.name", read_only=True, default=None)
+    client_name = serializers.CharField(source="client.name", read_only=True, default=None)
 
     class Meta:
         model = Mission
         fields = [
-            "id", "prompt", "status", "plan", "error", "result", "budget_usd", "claude_cost", "spent_usd",
-            "created_at", "updated_at", "subtasks",
+            "id", "prompt", "client", "client_name", "domain", "domain_name", "status", "plan", "error", "result",
+            "budget_usd", "claude_cost", "spent_usd", "created_at", "updated_at", "subtasks",
         ]
         read_only_fields = ["status", "plan", "error", "result", "claude_cost", "created_at", "updated_at"]
 
@@ -77,6 +96,13 @@ class MissionSerializer(serializers.ModelSerializer):
         if self.instance is not None and value != self.instance.prompt:
             raise serializers.ValidationError("Le texte d'une mission ne peut plus être modifié après sa création.")
         return value
+
+    def validate(self, attrs):
+        if self.instance is not None:
+            for field in ("client", "domain"):
+                if field in attrs and attrs[field] != getattr(self.instance, field):
+                    raise serializers.ValidationError({field: "Non modifiable après la création de la mission."})
+        return attrs
 
 
 PREVIEW = 160
@@ -156,3 +182,74 @@ class AgentSerializer(serializers.ModelSerializer):
             if router.is_comfy(model) != media.pop():
                 raise serializers.ValidationError({"default_model": "Modèle incompatible avec les types de l'agent."})
         return attrs
+
+
+class ClientSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Client
+        fields = ["id", "slug", "name", "created_at"]
+        read_only_fields = ["created_at"]
+        extra_kwargs = {"slug": {"required": False}}  # déduit du nom s'il est absent
+
+
+class DomainSerializer(serializers.ModelSerializer):
+    """Domaine avec ses modèles préférés : `preferred` = liste ordonnée d'identifiants de modèles."""
+
+    preferred = serializers.ListField(child=serializers.IntegerField(), required=False, write_only=True)
+    preferred_models = serializers.SerializerMethodField()
+    agents = serializers.PrimaryKeyRelatedField(queryset=Agent.objects.all(), many=True, required=False)
+
+    class Meta:
+        model = Domain
+        fields = ["id", "slug", "name", "description", "agents", "rules", "cloud_allowed", "active", "preferred",
+                  "preferred_models", "source", "updated_at"]
+        read_only_fields = ["source", "updated_at"]
+
+    def get_preferred_models(self, obj):
+        return [{"id": p.model_id, "name": p.model.name, "basket": p.model.basket, "rank": p.rank}
+                for p in obj.preferred.select_related("model")]
+
+    def to_representation(self, obj):
+        data = super().to_representation(obj)
+        data["preferred"] = [p.model_id for p in obj.preferred.all()]
+        return data
+
+    def validate_rules(self, value):
+        if not isinstance(value, dict):
+            raise serializers.ValidationError("Dictionnaire type -> panier attendu.")
+        clean = {}
+        for kind, basket in value.items():
+            k = str(kind).strip().lower()
+            if not k or not k.replace("_", "").isalnum():
+                raise serializers.ValidationError(f"Type invalide : '{kind}'")
+            if basket not in Basket.values:
+                raise serializers.ValidationError(f"Panier inconnu pour '{k}' : {basket}")
+            clean[k] = basket
+        return clean
+
+    def validate_preferred(self, value):
+        if len(set(value)) != len(value):
+            raise serializers.ValidationError("Un modèle ne peut apparaître qu'une fois.")
+        found = set(AIModel.objects.filter(pk__in=value).values_list("pk", flat=True))
+        missing = [v for v in value if v not in found]
+        if missing:
+            raise serializers.ValidationError(f"Modèles inconnus : {missing}")
+        return value
+
+    def _save_preferred(self, domain, ids):
+        if ids is None:
+            return
+        domain.preferred.all().delete()
+        DomainModel.objects.bulk_create(DomainModel(domain=domain, model_id=m, rank=i) for i, m in enumerate(ids))
+
+    def create(self, validated):
+        ids = validated.pop("preferred", None)
+        domain = super().create(validated)
+        self._save_preferred(domain, ids)
+        return domain
+
+    def update(self, instance, validated):
+        ids = validated.pop("preferred", None)
+        domain = super().update(instance, validated)
+        self._save_preferred(domain, ids)
+        return domain

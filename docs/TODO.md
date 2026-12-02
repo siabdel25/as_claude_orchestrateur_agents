@@ -62,23 +62,23 @@ Mis à jour à chaque étape terminée et inclus dans chaque commit. Voir aussi 
 > déjà installés : glm-ocr, PaddleOCR-VL 1.6, minicpm-v4.5, bge-m3 (embedding). À tester sur les missions de référence avant activation.
 
 ### Domaines métier (P1 pour Documents, P3 pour les autres)
-- [ ] Modèles `Client` et `Domain` (agents, modèles par panier avec ordre de préférence, règles, workflows, modèles de mission prêts à l'emploi)
-- [ ] Champ `domain` (et client) sur `Mission` ⚠ A6
+- [x] Modèles `Client`, `Domain`, `DomainModel` (agents, modèles préférés dans l'ordre, règles, confidentialité) ; API `/api/clients/`, `/api/domains/` ; `import_domains` (`--if-empty` au démarrage) ; domaine `documents` versionné dans `backend/config/domains/`
+- [x] Client et domaine sur `Mission` (client « default » si absent ; non modifiables après création)
 - [ ] Interface : sélecteur client + domaine à la création de mission ; page de gestion des domaines
 - [ ] Modèles de mission prêts à l'emploi par domaine
 - [ ] Domaines de départ : Documents, Visuels produits, Code (choix des modèles à tester sur la RTX 3060)
-- [ ] Planification limitée aux agents, modèles et outils du domaine ⚠ A1
-- [ ] Règles de routage et de confidentialité du domaine prioritaires sur `routing.yaml` ⚠ A1, A2
+- [x] Planification limitée aux agents du domaine ; outils et fichiers fournis au planificateur
+- [x] Règles et modèles préférés du domaine prioritaires sur `routing.yaml` ; domaine sans cloud → jamais OpenRouter
 
 ### Entrées et sorties de fichiers (P1)
-- [ ] Espace de travail par mission : `artifacts/<client>/<mission_id>/{input,work,output}/`, chemins vérifiés (aucune sortie du dossier)
-- [ ] Portes d'entrée : dépôt de fichiers dans l'interface et l'API DRF ; `run_mission --input <dossier>`
-- [ ] Lecture : PDF → texte ou images de pages (modèle de vision), images telles quelles, découpage des gros documents
-- [ ] Vue mission : liste des fichiers d'entrée et de sortie, aperçu, téléchargement, archive zip du livrable
-- [ ] Livrables validés par Claude copiés dans `output/`
-- [ ] Fichiers clients jamais envoyés au cloud quand le domaine l'interdit ⚠ A2
-- [ ] Plan : fichiers d'entrée et de sortie attendus par sous-tâche ⚠ A4
-- [ ] Résultat d'un agent en JSON avec liste de fichiers à créer dans `work/` ⚠ A4
+- [x] Espace de travail par mission (`input/`, `work/<ref>/`, `output/`), chemins vérifiés (client « default » dans le chemin en attendant)
+- [~] Portes d'entrée : API DRF faite (création multipart, `files/upload`) ; interface et `run_mission --input` à faire
+- [x] Lecture : PDF → texte (pdfplumber) ou pages en images pour un modèle de vision (pypdfium2, `MAX_VISION_PAGES`), images, fichiers texte ; textes longs coupés (`FILE_TEXT_CHARS`)
+- [~] Vue mission : liste, aperçu, téléchargement faits ; archive zip faite côté API (`files/zip`), bouton à ajouter
+- [x] Livrables validés copiés dans `output/` (`livrable.md` + fichiers des sous-tâches validées)
+- [x] Fichiers clients jamais envoyés au cloud quand le domaine l'interdit (domaine sans cloud = toutes ses sous-tâches confidentielles)
+- [x] Plan : `inputs` / `outputs` par sous-tâche (chemins nettoyés), modifiables avant validation
+- [x] Résultat d'un agent en JSON avec fichiers (format JSON imposé à Ollama et Claude), repli texte ; Claude relit aussi le contenu des fichiers
 
 ### Découverte et installation des modèles locaux (plus tard)
 - [ ] Recherche Hugging Face (GGUF) et bibliothèque Ollama, filtres tâche / licence / taille / famille ; familles préférées par domaine (réglables) ⚠ A7
@@ -90,10 +90,10 @@ Mis à jour à chaque étape terminée et inclus dans chaque commit. Voir aussi 
 - [ ] Un seul serveur local (Ollama), pas de LM Studio
 
 ### Outils classiques (sans modèle d'IA) (P1 : PyMuPDF, OCRmyPDF ; le reste ensuite)
-- [ ] Exécutant de type « outil » : fonction Python déclarée (entrées, sorties, type de tâche), rattachée à un ou plusieurs domaines ⚠ A3
-- [ ] Ordre du routeur : outil → local → cloud → Claude ⚠ A3
-- [ ] Outils de départ : PyMuPDF / pdfplumber, OCRmyPDF / Tesseract, Docling / Camelot, rembg / Pillow, ImageMagick, ffmpeg, ruff / black / pytest
-- [ ] Liste des outils du domaine fournie au planificateur, choisis en priorité pour les étapes mécaniques
+- [x] Exécutant de type « outil » (panier `tool`, `orchestrator/tools.py`), rattachable aux domaines via leurs modèles préférés ; pas de relecture Claude (mécanique) ; file `celery`
+- [x] Ordre du routeur : outil → local → cloud → Claude (outil seulement pour les types qu'il couvre)
+- [~] Outils de départ : `pdf_text` (pdfplumber, MIT — PyMuPDF écarté car AGPL) et `pdf_ocr` (OCRmyPDF + Tesseract fra/eng) faits ; Docling / Camelot, rembg / Pillow, ImageMagick, ffmpeg, ruff / black / pytest à faire
+- [x] Liste des outils fournie au planificateur, à choisir en priorité pour les étapes mécaniques
 - [ ] Suggestion d'un paquet Python par Claude, installation validée par l'utilisateur ⚠ A5
 
 ### Authentification (P2) ⚠ A8

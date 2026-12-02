@@ -126,6 +126,12 @@ MEDIA_KINDS = set(env.list("MEDIA_KINDS", default=["image", "video", "audio", "m
 # Longueur maximale du résultat d'une dépendance recopié dans la consigne d'une sous-tâche suivante.
 DEP_RESULT_CHARS = env.int("DEP_RESULT_CHARS", default=6000)
 ASSEMBLE_RESULT_CHARS = env.int("ASSEMBLE_RESULT_CHARS", default=12000)
+# Fichiers des missions : texte d'un fichier recopié dans une consigne, pages de PDF envoyées à un modèle de vision.
+FILE_TEXT_CHARS = env.int("FILE_TEXT_CHARS", default=20000)
+MAX_VISION_PAGES = env.int("MAX_VISION_PAGES", default=4)
+MAX_UPLOAD_MB = env.int("MAX_UPLOAD_MB", default=50)
+DATA_UPLOAD_MAX_MEMORY_SIZE = MAX_UPLOAD_MB * 1024 * 1024
+FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
 
 # --- ComfyUI (profil docker compose "comfy") ---------------------------
 COMFY_URL = env("COMFY_URL", default="")  # vide = ComfyUI désactivé

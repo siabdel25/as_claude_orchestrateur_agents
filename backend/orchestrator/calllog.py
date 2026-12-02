@@ -5,7 +5,7 @@ import time
 from django.conf import settings
 from django.db.models import F
 
-from . import artifacts, connectors
+from . import connectors
 from .costs import cost
 from .models import Basket, CallLog, CallRole, Mission
 
@@ -29,7 +29,7 @@ def redact(text):
 
 
 def logged_call(*, mission_id, role, model, system, prompt, subtask_id=None, json_schema=None, effort=None,
-                reviewed_model_name=""):
+                reviewed_model_name="", workdir=None, files=None, images=None):
     """Appelle le modèle, journalise, et impute le coût Claude d'orchestration (plan, relecture) à la mission.
 
     Renvoie (CallResult, coût, CallLog). Relance ConnectorError après l'avoir journalisée.
@@ -43,14 +43,15 @@ def logged_call(*, mission_id, role, model, system, prompt, subtask_id=None, jso
         model_name=model.name,
         basket=model.basket,
         system=redact(system or ""),
-        prompt=redact(prompt),
+        prompt=redact(prompt) + (f"\n\n[{len(images)} image(s) jointe(s)]" if images else "")
+        + (f"\n\n[fichiers : {', '.join(f.name for f in files)}]" if files and model.basket == Basket.TOOL else ""),
         reviewed_model_name=reviewed_model_name,
     )
     try:
         res = connectors.call(
             model.basket, model.name, system, prompt,
             json_schema=json_schema, effort=effort, num_ctx=model.context_length,
-            workdir=artifacts.area(mission_id, "work") if model.name.startswith("comfy:") else None,
+            workdir=workdir, files=files, images=images,
         )
     except connectors.ConnectorError as e:
         entry.ok = False
