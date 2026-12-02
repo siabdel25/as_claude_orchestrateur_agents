@@ -87,6 +87,17 @@ def test_no_double_execution(baskets, make_subtask, llm):
     assert llm.calls == []
 
 
+def test_resume_running_subtask_after_worker_crash(baskets, make_subtask, llm):
+    llm.push("local", "repris")
+    st = services.execute_subtask(make_subtask(status=SubTaskStatus.RUNNING), resume=True)
+    assert st.status == SubTaskStatus.TO_REVIEW and st.result == "repris"
+
+
+def test_resume_does_not_rerun_finished_subtask(baskets, make_subtask, llm):
+    services.execute_subtask(make_subtask(status=SubTaskStatus.DONE), resume=True)
+    assert llm.calls == []
+
+
 # --- Relecture ----------------------------------------------------------
 
 def test_review_ok(baskets, make_subtask, llm):

@@ -16,6 +16,7 @@ DEBUG = env.bool("DJANGO_DEBUG", default=False)
 ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])
 
 INSTALLED_APPS = [
+    "daphne",  # runserver ASGI (WebSocket) en développement
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -23,6 +24,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "rest_framework",
+    "channels",
     "orchestrator",
 ]
 
@@ -79,6 +81,22 @@ CELERY_TASK_ACKS_LATE = True
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 CELERY_TASK_TIME_LIMIT = env.int("CELERY_TASK_TIME_LIMIT", default=1800)
 
+# --- Django Channels (WebSocket) ----------------------------------------
+# Sans CHANNEL_REDIS_URL : couche en mémoire (suffisante pour un seul processus, ex. tests ou CLI).
+CHANNEL_REDIS_URL = env("CHANNEL_REDIS_URL", default="")
+
+
+def channel_layers(redis_url):
+    if not redis_url:
+        return {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
+    # redis-py >= 6 fixe un délai de socket de 5 s, égal à l'attente bloquante (BZPOPMIN) de channels_redis :
+    # sans délai plus long, chaque WebSocket inactive tombe en "Timeout reading from redis" toutes les 5 s.
+    host = {"address": redis_url, "socket_timeout": 30}
+    return {"default": {"BACKEND": "channels_redis.core.RedisChannelLayer", "CONFIG": {"hosts": [host]}}}
+
+
+CHANNEL_LAYERS = channel_layers(CHANNEL_REDIS_URL)
+
 # --- Orchestrateur ------------------------------------------------------
 ROUTING_FILE = env("ROUTING_FILE", default=str(BASE_DIR / "routing.yaml"))
 ARTIFACTS_DIR = env("ARTIFACTS_DIR", default=str(BASE_DIR / "artifacts"))
@@ -96,6 +114,7 @@ CLAUDE_REVIEW_EFFORT = env("CLAUDE_REVIEW_EFFORT", default="medium")
 CLAUDE_FALLBACKS = env("CLAUDE_FALLBACKS", default="default")
 MAX_REDO = env.int("MAX_REDO", default=2)  # corrections demandées avant reprise par Claude
 MAX_SUBTASKS = env.int("MAX_SUBTASKS", default=20)
+GPU_VRAM_MB = env.int("GPU_VRAM_MB", default=12288)  # RTX 3060 12 Go
 
 LOGGING = {
     "version": 1,

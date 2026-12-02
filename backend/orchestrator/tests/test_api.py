@@ -89,3 +89,39 @@ def test_dispatch_queue(baskets, make_subtask, mocker):
     tasks.dispatch(make_subtask(kind="frontend", sensitive=True))
     queues = [c.kwargs["queue"] for c in spy.call_args_list]
     assert queues == ["gpu", "celery", "gpu"]
+
+
+def test_unexpected_error_marks_subtask_failed(baskets, mission, make_subtask, mocker):
+    mission.status = MissionStatus.RUNNING
+    mission.save()
+    st = make_subtask()
+    mocker.patch("orchestrator.services.execute_subtask", side_effect=RuntimeError("bug"))
+    with pytest.raises(RuntimeError):
+        tasks.run_subtask(st.pk)
+    st.refresh_from_db()
+    mission.refresh_from_db()
+    assert st.status == SubTaskStatus.FAILED and "RuntimeError" in st.error
+    assert mission.status == MissionStatus.FAILED
+
+
+def test_redelivered_task_resumes_running_subtask(baskets, mission, make_subtask, llm, mocker):
+    st = make_subtask(status=SubTaskStatus.RUNNING)
+    llm.push("local", "repris")
+    mocker.patch.object(tasks.review_subtask, "apply_async")
+    tasks.run_subtask.push_request(delivery_info={"redelivered": True})
+    try:
+        tasks.run_subtask.run(st.pk)
+    finally:
+        tasks.run_subtask.pop_request()
+    st.refresh_from_db()
+    assert st.status == SubTaskStatus.TO_REVIEW
+
+
+def test_fresh_delivery_does_not_resume_running_subtask(baskets, mission, make_subtask, llm):
+    st = make_subtask(status=SubTaskStatus.RUNNING)
+    tasks.run_subtask.push_request(delivery_info={"redelivered": False})
+    try:
+        tasks.run_subtask.run(st.pk)
+    finally:
+        tasks.run_subtask.pop_request()
+    assert llm.calls == []

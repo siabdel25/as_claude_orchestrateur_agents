@@ -5,7 +5,7 @@ from django.conf import settings
 from django.db import transaction
 from django.db.models import F
 
-from . import connectors, prompts, router
+from . import connectors, notify, prompts, router
 from .costs import cost
 from .models import TERMINAL_STATUSES, Basket, Mission, MissionStatus, SubTask, SubTaskStatus
 from .planning import PLAN_SCHEMA, REVIEW_SCHEMA, PlanError, parse_plan, parse_review
@@ -25,6 +25,7 @@ def _add_claude_cost(mission_id, model, res):
 def plan_mission(mission):
     """Demande le plan à Claude et crée les sous-tâches. La mission passe en `planned` (à valider)."""
     Mission.objects.filter(pk=mission.pk).update(status=MissionStatus.PLANNING, error="")
+    notify.push_mission(mission.pk)
     lead = router.lead_model()
     kinds = set(router.load_rules()["rules"]) | {"other"}
     try:
@@ -52,6 +53,7 @@ def plan_mission(mission):
         mission.status = MissionStatus.PLANNED
         mission.error = ""
         mission.save(update_fields=["plan", "status", "error", "updated_at"])
+    notify.push_mission(mission.pk, reload=True)
     log.info("Mission %s planifiée : %d sous-tâches", mission.pk, len(plan))
     return mission
 
@@ -62,25 +64,29 @@ def _fail_mission(mission, message):
     mission.status = MissionStatus.FAILED
     mission.error = message
     mission.save(update_fields=["status", "error", "updated_at"])
+    notify.push_mission(mission.pk, reload=True)
     return mission
 
 
 # --- Exécution ----------------------------------------------------------
 
-def claim(subtask_id):
-    """Passe la sous-tâche en `running` si elle attend encore. Évite les doubles exécutions."""
-    n = SubTask.objects.filter(pk=subtask_id, status__in=[SubTaskStatus.PENDING, SubTaskStatus.QUEUED]).update(
-        status=SubTaskStatus.RUNNING
-    )
+def claim(subtask_id, resume=False):
+    """Passe la sous-tâche en `running` si elle attend encore. Évite les doubles exécutions.
+
+    resume=True (tâche redistribuée après l'arrêt d'un worker) autorise la reprise d'une sous-tâche restée `running`.
+    """
+    allowed = [SubTaskStatus.PENDING, SubTaskStatus.QUEUED] + ([SubTaskStatus.RUNNING] if resume else [])
+    n = SubTask.objects.filter(pk=subtask_id, status__in=allowed).update(status=SubTaskStatus.RUNNING)
     return n == 1
 
 
-def execute_subtask(st):
+def execute_subtask(st, resume=False):
     """Essaie les modèles candidats dans l'ordre de repli. Termine en `to_review` ou `failed`."""
-    if not claim(st.pk):
+    if not claim(st.pk, resume=resume):
         st.refresh_from_db()
         return st
     st.refresh_from_db()
+    notify.push_subtask(st.pk)
     prompt = prompts.execution_prompt(st)
     errors = []
     for model in router.candidates(st):
@@ -99,10 +105,12 @@ def execute_subtask(st):
         # Un résultat produit par Claude lui-même n'a pas besoin d'être relu par Claude.
         st.status = SubTaskStatus.DONE if model.basket == Basket.CLAUDE else SubTaskStatus.TO_REVIEW
         st.save()
+        notify.push_subtask(st.pk)
         return st
     st.status = SubTaskStatus.FAILED
     st.error = "\n".join(errors) or "Aucun modèle disponible pour cette sous-tâche"
     st.save()
+    notify.push_subtask(st.pk)
     return st
 
 
@@ -113,6 +121,13 @@ def review_subtask(st):
     st.refresh_from_db()
     if st.status != SubTaskStatus.TO_REVIEW:
         return None
+    try:
+        return _review(st)
+    finally:
+        notify.push_subtask(st.pk)
+
+
+def _review(st):
     lead = router.lead_model()
     try:
         res = connectors.call(
@@ -177,6 +192,7 @@ def finish_mission_if_complete(mission_id):
     Mission.objects.filter(pk=mission_id, status=MissionStatus.RUNNING).update(
         status=MissionStatus.DONE if ok else MissionStatus.FAILED
     )
+    notify.push_mission(mission_id)
     return True
 
 
@@ -186,6 +202,7 @@ def start_mission(mission):
         raise ValueError(f"La mission doit être en statut 'planned' (actuel : {mission.status})")
     mission.status = MissionStatus.RUNNING
     mission.save(update_fields=["status", "updated_at"])
+    notify.push_mission(mission.pk)
 
 
 def run_mission_sequential(mission, on_step=None):

@@ -5,7 +5,7 @@ Référence : `docs/Cahier des charges — Orchestrateur multi-agents Claude.md`
 
 ```
 backend/    Django + DRF + Celery (projet `harness`, app `orchestrator`)
-frontend/   Vue 3 + Vite + Bootstrap, servi par Nginx (semaine 2)
+frontend/   Vue 3 + Vite + Bootstrap, servi par Nginx (proxy /api, /admin, /ws)
 ```
 
 ## Prérequis côté hôte (Debian 13)
@@ -34,9 +34,12 @@ cp .env.example .env      # puis renseigner ANTHROPIC_API_KEY, OPENROUTER_API_KE
 docker compose up -d --build
 ```
 
-Services : `db` (PostgreSQL), `redis`, `api` (Daphne, port 8000 interne), `worker-cloud` (file `celery`,
-concurrence 4 : Claude, OpenRouter), `worker-gpu` (file `gpu`, concurrence 1 : Ollama), `web` (Nginx, port 8080,
-proxy `/api` et `/ws` vers `api`). Au démarrage, `api` applique les migrations et crée les modèles de départ.
+Interface : http://localhost:8080 (port réglable par `WEB_PORT` dans `.env` si 8080 est déjà pris).
+
+Services : `db` (PostgreSQL), `redis`, `api` (Daphne : HTTP + WebSocket, port 8000 interne), `worker-cloud`
+(file `celery`, concurrence 4 : Claude, OpenRouter), `worker-gpu` (file `gpu`, concurrence 1 : Ollama),
+`web` (Nginx : sert l'app Vue, proxy `/api`, `/admin` et `/ws` vers `api`).
+Au démarrage, `api` applique les migrations et crée les modèles de départ.
 
 Ligne de commande dans le conteneur :
 
@@ -57,6 +60,15 @@ export OLLAMA_URL=http://localhost:11434/v1     # .env pointe vers host.docker.i
 ```
 
 SQLite est utilisé par défaut hors Docker ; `DATABASE_URL` bascule vers PostgreSQL.
+Sans `CHANNEL_REDIS_URL`, le temps réel utilise une couche en mémoire (un seul processus).
+
+Interface en développement (proxy Vite vers Django sur le port 8000) :
+
+```bash
+cd backend && .venv/bin/python manage.py runserver      # ASGI via daphne : HTTP + WebSocket
+cd frontend && npm install && npm run dev               # http://localhost:5173
+cd frontend && npm test                                 # tests Vitest
+```
 
 ## Routage
 
@@ -64,7 +76,16 @@ SQLite est utilisé par défaut hors Docker ; `DATABASE_URL` bascule vers Postgr
 panier par défaut, ordre de repli `local → cloud → claude`. Une sous-tâche `sensitive` ne passe jamais par
 le panier cloud (OpenRouter). Claude relit chaque résultat : au plus deux corrections, puis il reprend la tâche.
 
-## API (semaine 1)
+## Interface
+
+- **Tableau de bord** : nouvelle mission (texte + budget), liste des missions, état du GPU vu par Ollama
+  (modèles chargés, VRAM), dépenses des missions du jour par panier.
+- **Mission** : plan modifiable avant validation (type, consigne, critères, sensibilité, exécutant forcé ;
+  les modèles cloud sont désactivés pour une sous-tâche sensible), puis kanban mis à jour en direct par WebSocket
+  (`/ws/missions/<id>/`), avec résultat, corrections demandées par Claude et erreurs.
+- **Paniers** : modèles des trois paniers, activation, coûts $/M jetons, priorité, ajout et retrait.
+
+## API
 
 | Méthode | URL | Rôle |
 | --- | --- | --- |
@@ -74,3 +95,5 @@ le panier cloud (OpenRouter). Claude relit chaque résultat : au plus deux corre
 | POST | `/api/missions/{id}/replan/` | redemander un plan |
 | PATCH | `/api/subtasks/{id}/` | forcer un modèle, modifier consigne / type / sensibilité (avant lancement) |
 | GET/POST/PATCH/DELETE | `/api/models/` | gérer les paniers de modèles |
+| GET | `/api/dashboard/` | compteurs, missions actives, dépenses du jour, état du GPU |
+| WS | `/ws/missions/{id}/` | flux en direct : événements `subtask` et `mission` |

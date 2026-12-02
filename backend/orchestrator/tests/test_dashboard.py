@@ -1,0 +1,41 @@
+from decimal import Decimal
+
+import httpx
+from rest_framework.test import APIClient
+
+from orchestrator import dashboard
+from orchestrator.models import MissionStatus
+
+
+def test_gpu_state_reads_ollama_ps(mocker, settings):
+    settings.OLLAMA_URL = "http://host.docker.internal:11434/v1"
+    get = mocker.patch(
+        "orchestrator.dashboard.httpx.get",
+        return_value=httpx.Response(
+            200,
+            json={"models": [{"name": "qwen3.5:9b", "size_vram": 7 * 1024 * 1024 * 1024, "expires_at": "x"}]},
+            request=httpx.Request("GET", "http://x"),
+        ),
+    )
+    state = dashboard.gpu_state()
+    assert get.call_args.args[0] == "http://host.docker.internal:11434/api/ps"
+    assert state["ollama"] == "ok" and state["vram_used_mb"] == 7168 and state["loaded"][0]["name"] == "qwen3.5:9b"
+
+
+def test_gpu_state_when_ollama_down(mocker):
+    mocker.patch("orchestrator.dashboard.httpx.get", side_effect=httpx.ConnectError("refused"))
+    state = dashboard.gpu_state()
+    assert state["ollama"] == "unreachable" and state["loaded"] == []
+
+
+def test_dashboard_endpoint(baskets, mission, make_subtask, mocker):
+    mocker.patch("orchestrator.dashboard.gpu_state", return_value={"ollama": "ok"})
+    mission.status = MissionStatus.RUNNING
+    mission.claude_cost = Decimal("0.5")
+    mission.save()
+    make_subtask(model=baskets["cloud"], cost_usd=Decimal("0.25"), status="done")
+    make_subtask(model=baskets["local"])
+    data = APIClient().get("/api/dashboard/").json()
+    assert data["counts"] == {"running": 1}
+    assert data["spent_today"] == {"claude": "0.5", "cloud": "0.25", "local": "0", "total": "0.75"}
+    assert data["active"][0]["subtasks"] == 2 and data["active"][0]["done"] == 1

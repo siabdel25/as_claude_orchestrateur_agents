@@ -125,3 +125,15 @@ def test_openrouter_error_message_hides_key(fake_openai, settings):
 def test_unknown_basket():
     with pytest.raises(ValueError):
         connectors.call("gpu", "x", "", "q")
+
+
+def test_claude_without_credentials(fake_anthropic):
+    fake_anthropic.beta.messages.create.side_effect = TypeError("Could not resolve authentication method.")
+    with pytest.raises(ConnectorError, match="ANTHROPIC_API_KEY"):
+        connectors.call("claude", "claude-opus-5-5", "", "q")
+
+
+def test_claude_other_type_error_propagates(fake_anthropic):
+    fake_anthropic.beta.messages.create.side_effect = TypeError("unexpected keyword")
+    with pytest.raises(TypeError):
+        connectors.call("claude", "claude-opus-5-5", "", "q")

@@ -2,8 +2,9 @@ from django.db import transaction
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
-from . import services, tasks
+from . import dashboard, notify, services, tasks
 from .models import AIModel, Mission, MissionStatus, SubTask, SubTaskStatus
 from .serializers import AIModelSerializer, MissionSerializer, SubTaskSerializer
 
@@ -46,6 +47,10 @@ class SubTaskViewSet(mixins.RetrieveModelMixin, mixins.UpdateModelMixin, mixins.
     serializer_class = SubTaskSerializer
     http_method_names = ["get", "patch", "head", "options"]
 
+    def perform_update(self, serializer):
+        st = serializer.save()
+        notify.push_subtask(st.pk)
+
     def get_queryset(self):
         qs = super().get_queryset()
         mission = self.request.query_params.get("mission")
@@ -57,3 +62,8 @@ class AIModelViewSet(viewsets.ModelViewSet):
 
     queryset = AIModel.objects.all()
     serializer_class = AIModelSerializer
+
+
+class DashboardView(APIView):
+    def get(self, request):
+        return Response(dashboard.dashboard())

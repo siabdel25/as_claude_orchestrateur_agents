@@ -9,3 +9,5 @@ PyYAML==6.0.4
 psycopg[binary]==3.3.9
 httpx==0.29.0
 daphne==4.2.3
+channels==4.3.2
+channels-redis==4.3.0

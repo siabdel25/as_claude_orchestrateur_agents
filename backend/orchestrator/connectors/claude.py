@@ -45,6 +45,13 @@ def call_claude(model, system, prompt, *, json_schema=None, effort=None, max_tok
         raise ConnectorError(f"Claude a renvoyé HTTP {e.status_code} : {e.message}") from e
     except anthropic.APIConnectionError as e:
         raise ConnectorError(f"Claude injoignable : {e}") from e
+    except anthropic.AnthropicError as e:
+        raise ConnectorError(f"Erreur du SDK Claude : {e.__class__.__name__}") from e
+    except TypeError as e:
+        # Le SDK lève TypeError quand aucune authentification n'est configurée.
+        if "authentication" not in str(e).lower():
+            raise
+        raise ConnectorError("Aucune clé Anthropic configurée (ANTHROPIC_API_KEY)") from e
 
     if r.stop_reason == "refusal":
         category = getattr(r.stop_details, "category", None) if r.stop_details else None
