@@ -17,9 +17,8 @@ _Dernière mise à jour : 2026-12-02, semaine 4 terminée (ComfyUI réel sur l'h
 2. Semaine 5, P1 — domaine Documents de bout en bout : dépôt de PDF (interface, API, `run_mission --input`),
    outils PyMuPDF / OCRmyPDF, modèle local de compréhension (glm-ocr ou minicpm-v4.5, déjà installés), relecture
    par Claude, livrable dans `output/`.
-3. Vidéo (Wan 2.2 TI2V 5B, 16,9 Go) et musique (ACE-Step 1.5, 9,3 Go) : accord donné « si l'espace le permet » ;
-   espace insuffisant (14 Go libres sur /home). Attendre le choix de l'utilisateur pour libérer de la place
-   (caches pip/uv, `docker builder prune` + modèles sur / via `extra_model_paths.yaml`) — détail dans `docs/TODO.md`.
+3. Vidéo (Wan 2.2 TI2V 5B, 16,9 Go) et musique (ACE-Step 1.5, 9,3 Go) : **reportés par l'utilisateur** (espace
+   insuffisant, il a choisi de ne rien libérer). Ne pas les télécharger sans nouvelle demande ; options notées dans `docs/TODO.md`.
 
 ## Décisions et raisons
 
