@@ -1,6 +1,6 @@
 """Espace de fichiers d'une mission : ARTIFACTS_DIR/<client>/<mission_id>/{input,work,output}/.
 
-En attendant les clients (semaine 5), le client vaut « default ». Tout chemin est vérifié : rien ne sort
+Le client est celui de la mission (« default » s'il n'en a pas). Tout chemin est vérifié : rien ne sort
 du dossier de la mission.
 """
 from pathlib import Path
@@ -15,8 +15,15 @@ class UnsafePath(ValueError):
     pass
 
 
-def mission_dir(mission_id, client=DEFAULT_CLIENT):
-    return Path(settings.ARTIFACTS_DIR) / client / str(int(mission_id))
+def client_slug(mission_id):
+    from .models import Mission
+
+    slug = Mission.objects.filter(pk=mission_id).values_list("client__slug", flat=True).first()
+    return slug or DEFAULT_CLIENT
+
+
+def mission_dir(mission_id, client=None):
+    return Path(settings.ARTIFACTS_DIR) / (client or client_slug(mission_id)) / str(int(mission_id))
 
 
 def area(mission_id, name, create=True):

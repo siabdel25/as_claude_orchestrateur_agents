@@ -105,11 +105,12 @@ Mis à jour à chaque étape terminée et inclus dans chaque commit. Voir aussi 
 - [x] Interface en réseau local uniquement ; accès distant via VPN (documenté dans le README)
 - [x] Interface /admin stylée en production (WhiteNoise + `collectstatic`)
 
-### Missions de référence (P2)
-- [ ] Jeu de missions types par domaine : fichiers d'entrée fixes et résultat attendu (ex. 5 factures PDF et champs à extraire)
-- [ ] Commande `run_benchmark <domaine>` (modèles et outils choisis)
-- [ ] Par exécution : score de qualité (comparaison au résultat attendu, notée par Claude pour le texte libre), coût, durée, nombre de corrections
-- [ ] Historique des résultats pour comparer avant / après un changement de modèle ou de routage
+### Missions de référence (P2) — fait
+- [x] Jeu de missions types par domaine (`backend/config/benchmarks/`) : cas documents/factures (5 factures dont 2 scannées, 35 champs attendus), plan fixe facultatif
+- [x] Commande `run_benchmark <domaine>` (`--case`, `--no-review` sans Claude, `--planner`, `--user`)
+- [x] Score (JSON champ par champ normalisé ; texte libre noté par Claude), coût, durée, corrections, modèles utilisés, écarts
+- [x] Historique (`BenchmarkRun`, `GET /api/benchmarks/`) et écart avec l'exécution précédente ; mesures réelles : qwen3.5:9b 100 % / 11 s, qwen2.5-coder:14b 100 % / 48 s
+- [ ] Interface : page « Qualité » (historique, comparaison) — non faite, l'API et la commande suffisent pour l'instant
 
 ### Nettoyage conseillé par le cahier (machine hôte, à faire par l'utilisateur)
 - [ ] Garder un seul modèle d'embedding (bge-m3) ; Qwen3-Embedding:0.6b et embeddinggemma supprimables si bge-m3 convient
@@ -138,7 +139,7 @@ Mis à jour à chaque étape terminée et inclus dans chaque commit. Voir aussi 
 - Espace disque : 26 Go libres sur /home après l'installation de ComfyUI et des modèles image, vidéo et musique (8,1 Go d'environnement Python + 37,5 Go de modèles).
 - Résultats ComfyUI validés sans relecture par Claude (pas de texte à relire) ; validation visuelle par Claude prévue avec le domaine Visuels produits (P3).
 - Avant un job ComfyUI, tous les modèles Ollama chargés sont déchargés, y compris ceux d'autres applications de l'hôte.
-- Espace de fichiers : client « default » en attendant les clients (semaine 5, A6).
+- Espace de fichiers rangé par client de la mission (`artifacts/<client>/<mission>/`) ; un changement de client est impossible après création, donc pas de déplacement de fichiers.
 - Statut « rejetée » prévu (F5) mais pas encore réglable à la main.
 - Sans clé Claude, aucune mission Documents n'arrive jusqu'aux livrables (relecture impossible) : les outils et modèles locaux fonctionnent (vérifié), la publication dans output/ n'a été vérifiée qu'en test automatisé.
 - Le domaine « Documents » préfère glm-ocr (OCR) dans le panier local ; pour l'extraction JSON, c'est l'agent `extractor` (qwen3.5:9b) qui passe en premier. Ajuster si besoin dans la page Domaines.

@@ -1,6 +1,6 @@
 # HANDOFF — Harness
 
-_Dernière mise à jour : 2026-12-02, semaine 5 — P1 (Documents) et P2 authentification faites._
+_Dernière mise à jour : 2026-12-02, semaine 5 — P1 (Documents) et P2 (authentification, missions de référence) faites._
 
 ## Où on en est
 
@@ -15,14 +15,17 @@ _Dernière mise à jour : 2026-12-02, semaine 5 — P1 (Documents) et P2 authent
 - **P2 — Authentification faite** : session + CSRF (interface), jeton (API), missions privées, configuration réservée
   aux admins, WebSocket protégé, `ensure_admin` au démarrage, page de connexion, /admin stylée (WhiteNoise).
   Vérifié sous Docker avec un admin et une utilisatrice ; comptes de test supprimés ensuite (l'admin sera créé depuis
-  le `.env` de l'utilisateur). Tests : 222 pytest, 31 Vitest.
+  le `.env` de l'utilisateur).
+- **P2 — Missions de référence faites** : `run_benchmark`, cas documents/factures (5 factures, 35 champs), historique.
+  Mesuré réellement : qwen3.5:9b 100 % en 11 s, qwen2.5-coder:14b 100 % en 48 s (2 exécutions gardées en base comme
+  référence). Défauts trouvés et corrigés : un modèle recopiait ses entrées comme fichiers de sortie (noms de fichiers
+  désormais imposés par le schéma JSON) ; fichiers rangés par client de la mission. Tests : 231 pytest, 31 Vitest.
 
 ## Prochaine étape précise
 
-1. **P2 — Missions de référence** : jeu de missions par domaine (Documents : factures + champs attendus),
-   `run_benchmark <domaine>`, score (comparaison au résultat attendu, notée par Claude pour le texte libre), coût, durée,
-   corrections, historique.
-2. Puis P3 : domaines Visuels produits (ComfyUI, rembg, Pillow, validation visuelle par Claude) et Code.
+1. Attendre le « go » de l'utilisateur. Suggestion : une clé `ANTHROPIC_API_KEY` permettrait de vérifier le circuit
+   complet (plan, relecture, assemblage, notation) — tout le reste a été vérifié sans.
+2. P3 : domaines Visuels produits (ComfyUI, rembg, Pillow, validation visuelle par Claude) et Code.
 
 ## Décisions et raisons
 
@@ -78,6 +81,10 @@ _Dernière mise à jour : 2026-12-02, semaine 5 — P1 (Documents) et P2 authent
   `IsAdminOrReadOnly` pour la configuration (lecture nécessaire aux listes de l'interface) ; filtrage par `owner`
   dans chaque vue (un admin voit tout). Connexion protégée par `csrf_protect` même sans session. Les tests utilisent
   la fixture `api` (admin authentifié) de `conftest.py` ; les tests WebSocket passent un vrai cookie de session.
+- **Missions de référence avec plan fixe et `--no-review`** : mesurer les modèles et outils sans la variabilité du
+  planificateur ni le coût / la disponibilité de Claude ; `--planner` et la relecture restent disponibles.
+- **Sorties de fichiers** : le schéma JSON impose les noms attendus (`enum`), décodage contraint par Ollama ; tout
+  autre nom est écarté.
 - **Pas de sous-agents** jusqu'ici : les tâches restaient séquentielles et le coût de relance de contexte dépassait le gain.
 
 ## Pièges rencontrés (à ne pas réintroduire)

@@ -161,22 +161,33 @@ def attachments(files, mission_root, vision=False, text_limit=None, max_pages=No
 
 # --- Résultats ---------------------------------------------------------
 
+def output_schema(outputs):
+    """Schéma de réponse : `files` ne peut contenir QUE les fichiers attendus (noms imposés au décodage par Ollama)."""
+    schema = json.loads(json.dumps(OUTPUT_SCHEMA))
+    if outputs:
+        schema["properties"]["files"]["items"]["properties"]["name"] = {"type": "string", "enum": list(outputs)}
+    return schema
+
+
 def output_instruction(outputs):
     names = ", ".join(outputs)
     return (
-        f"Fichiers à produire : {names}.\n"
+        f"Fichiers à produire : {names} — exactement ceux-là, aucun autre (ne recopie pas les fichiers d'entrée).\n"
+        "Le contenu de chaque fichier est complet et dans son format (ex. JSON valide pour un .json).\n"
         'Réponds uniquement en JSON : {"result": "<résumé du travail>", "files": [{"name": "<nom>", "content": "<contenu>"}]}'
     )
 
 
 def parse_output(text, expected):
-    """(résultat, [(nom, contenu)]). Repli texte : JSON invalide → tout le texte est le résultat (et le fichier
-    attendu s'il n'y en a qu'un)."""
+    """(résultat, [(nom, contenu)]). Seuls les fichiers attendus sont gardés (noms comparés sans dossier).
+    Repli texte : JSON invalide → tout le texte est le résultat (et le fichier attendu s'il n'y en a qu'un)."""
     try:
         data = extract_json(text)
         if isinstance(data, dict) and isinstance(data.get("files", []), list):
-            files = [(str(f.get("name", "")).strip(), str(f.get("content", ""))) for f in data.get("files") or []
-                     if isinstance(f, dict) and str(f.get("name", "")).strip()]
+            files = [(Path(str(f.get("name", "")).strip()).name, str(f.get("content", "")))
+                     for f in data.get("files") or [] if isinstance(f, dict) and str(f.get("name", "")).strip()]
+            if expected:
+                files = [(n, c) for n, c in files if n in expected]
             return str(data.get("result") or "").strip() or "(voir les fichiers produits)", files
     except ValueError:
         pass

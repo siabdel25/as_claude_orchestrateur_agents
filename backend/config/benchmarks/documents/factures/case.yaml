@@ -1,0 +1,31 @@
+# Mission de référence du domaine Documents : 5 factures (3 natives, 2 scannées), champs à extraire.
+name: factures
+description: 5 factures PDF (dont 2 scannées) → numéro, date, client, totaux, échéance
+prompt: >-
+  Pour chaque facture fournie, extrais : numero, date, client, total_ht, tva, total_ttc, echeance.
+  Rends un fichier factures.json : une liste d'objets, montants en nombres décimaux, dates au format JJ/MM/AAAA.
+# Résultat attendu : comparaison champ par champ (enregistrements appariés par `key`).
+expected:
+  type: json
+  file: expected.json
+  output: factures.json
+  key: numero
+# Plan fixe (facultatif) : mesure les modèles et outils sans la variabilité du planificateur.
+plan:
+  - ref: texte
+    kind: pdf_text
+    instruction: Extrais le texte des factures natives.
+    inputs: [input/FA-2026-101.pdf, input/FA-2026-102.pdf, input/FA-2026-103.pdf]
+  - ref: ocr
+    kind: ocr
+    instruction: Passe les factures scannées à l'OCR.
+    inputs: [input/FA-2026-104-scan.pdf, input/FA-2026-105-scan.pdf]
+  - ref: champs
+    kind: extraction
+    depends_on: [texte, ocr]
+    inputs: [work/texte, work/ocr]
+    outputs: [factures.json]
+    acceptance: "JSON valide : une liste de 5 objets, montants exacts"
+    instruction: >-
+      Pour chaque facture, extrais numero, date, client, total_ht, tva, total_ttc, echeance.
+      Montants en nombres décimaux (ex. 1234.56), dates JJ/MM/AAAA. Une facture par objet, liste JSON.

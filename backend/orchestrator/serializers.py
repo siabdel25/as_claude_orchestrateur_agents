@@ -4,7 +4,19 @@ from rest_framework import serializers
 
 from . import router
 from .costs import mission_spent, money
-from .models import Agent, AIModel, Basket, CallLog, Client, Domain, DomainModel, Mission, MissionStatus, SubTask
+from .models import (
+    Agent,
+    AIModel,
+    Basket,
+    BenchmarkRun,
+    CallLog,
+    Client,
+    Domain,
+    DomainModel,
+    Mission,
+    MissionStatus,
+    SubTask,
+)
 
 
 class AIModelSerializer(serializers.ModelSerializer):
@@ -253,3 +265,10 @@ class DomainSerializer(serializers.ModelSerializer):
         domain = super().update(instance, validated)
         self._save_preferred(domain, ids)
         return domain
+
+
+class BenchmarkRunSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = BenchmarkRun
+        fields = ["id", "domain", "case", "mission", "ok", "score", "cost_usd", "duration_s", "corrections", "review",
+                  "fixed_plan", "config", "details", "error", "created_at"]

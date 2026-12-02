@@ -149,6 +149,7 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
 # --- ComfyUI (profil docker compose "comfy") ---------------------------
 COMFY_URL = env("COMFY_URL", default="")  # vide = ComfyUI désactivé
 COMFY_TIMEOUT = env.int("COMFY_TIMEOUT", default=1800)  # secondes par job (vidéo : plusieurs minutes)
+BENCHMARKS_DIR = env("BENCHMARKS_DIR", default=str(BASE_DIR / "config" / "benchmarks"))
 WORKFLOWS_DIR = env("WORKFLOWS_DIR", default=str(BASE_DIR / "config" / "workflows"))
 GPU_VRAM_MB = env.int("GPU_VRAM_MB", default=12288)  # RTX 3060 12 Go
 

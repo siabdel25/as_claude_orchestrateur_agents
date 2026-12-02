@@ -143,8 +143,9 @@ def test_attachments_text_vs_vision(mission):
 
 
 def test_parse_output_json_and_fallback():
-    ok = json.dumps({"result": "Extrait", "files": [{"name": "../f.json", "content": "{}"}]})
-    assert missionfiles.parse_output(ok, ["f.json"]) == ("Extrait", [("../f.json", "{}")])
+    ok = json.dumps({"result": "Extrait", "files": [{"name": "../f.json", "content": "{}"},
+                                                    {"name": "work/texte/entree.txt", "content": "recopie"}]})
+    assert missionfiles.parse_output(ok, ["f.json"]) == ("Extrait", [("f.json", "{}")])  # fichiers non attendus écartés
     assert missionfiles.parse_output("texte libre", ["f.json"]) == ("texte libre", [("f.json", "texte libre")])
     assert missionfiles.parse_output("texte libre", ["a", "b"]) == ("texte libre", [])
 
@@ -164,7 +165,8 @@ def test_execution_with_files_and_json_output(documents, baskets, mission, make_
     st = services.execute_subtask(st)
     call = llm.calls[0]
     assert call["model"] == "glm-ocr:latest" and len(call["images"]) == 1  # modèle de vision : page en image
-    assert call["schema"] == missionfiles.OUTPUT_SCHEMA and "Fichiers à produire : facture.json" in call["prompt"]
+    assert call["schema"]["properties"]["files"]["items"]["properties"]["name"]["enum"] == ["facture.json"]
+    assert "Fichiers à produire : facture.json" in call["prompt"]
     assert (artifacts.mission_dir(mission.pk) / "work/t1/facture.json").read_text() == '{"total": 1234.56}'
     assert st.status == SubTaskStatus.TO_REVIEW and "work/t1/facture.json" in st.result
 
@@ -349,3 +351,10 @@ def test_test_pdf_generator_escapes_once(tmp_path):
     p = tmp_path / "f.pdf"
     p.write_bytes(make_pdf(["Tasses porcelaine (x6)"]))
     assert tools.extract_pdf_text(p) == ["Tasses porcelaine (x6)"]
+
+
+def test_files_stored_under_mission_client(db, admin_user):
+    acme = Client.objects.create(slug="acme", name="Acme")
+    m = Mission.objects.create(prompt="x", client=acme, owner=admin_user)
+    assert artifacts.mission_dir(m.pk).parts[-2:] == ("acme", str(m.pk))
+    assert artifacts.mission_dir(999999).parts[-2] == "default"

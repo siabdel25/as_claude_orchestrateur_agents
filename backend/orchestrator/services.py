@@ -124,7 +124,7 @@ def execute_subtask(st, resume=False):
             res, c, _ = logged_call(
                 mission_id=st.mission_id, subtask_id=st.pk, role=role, model=model,
                 system=system, prompt=prompt, workdir=workdir, files=files, images=images or None,
-                json_schema=missionfiles.OUTPUT_SCHEMA if wants_json and model.basket != Basket.CLOUD else None,
+                json_schema=missionfiles.output_schema(st.outputs) if wants_json and model.basket != Basket.CLOUD else None,
             )
         except connectors.ConnectorError as e:
             log.warning("Sous-tâche %s : échec sur %s (%s), repli", st.pk, model, e)
@@ -324,15 +324,17 @@ def finish_mission_if_complete(mission_id):
     return "assemble"
 
 
-def assemble_mission(mission_id):
-    """Assemblage final par Claude. Sans Claude (budget, panne), le livrable est la concaténation des résultats."""
+def assemble_mission(mission_id, use_claude=True):
+    """Assemblage final par Claude. Sans Claude (budget, panne, ou use_claude=False), le livrable est la suite des résultats."""
     if not Mission.objects.filter(pk=mission_id, status=MissionStatus.RUNNING).update(status=MissionStatus.ASSEMBLING):
         return None  # déjà pris en charge ailleurs
     notify.push_mission(mission_id)
     mission = Mission.objects.get(pk=mission_id)
     subtasks = list(mission.subtasks.filter(status=SubTaskStatus.DONE).order_by("position", "id"))
     note = ""
-    if over_budget(mission):
+    if not use_claude:
+        note = "Assemblage par Claude désactivé"
+    elif over_budget(mission):
         note = f"{BUDGET_MSG} : assemblage par Claude impossible"
     else:
         try:
@@ -366,8 +368,11 @@ def start_mission(mission):
     notify.push_mission(mission.pk)
 
 
-def run_mission_sequential(mission, on_step=None):
-    """Exécution séquentielle (ligne de commande), dans l'ordre des dépendances, puis assemblage."""
+def run_mission_sequential(mission, on_step=None, review=True):
+    """Exécution séquentielle (ligne de commande), dans l'ordre des dépendances, puis assemblage.
+
+    review=False (missions de référence) : résultats acceptés sans relecture ni assemblage par Claude.
+    """
     start_mission(mission)
     while True:
         ready = ready_subtasks(mission.pk)
@@ -380,6 +385,10 @@ def run_mission_sequential(mission, on_step=None):
                 on_step(st, "exec")
             if st.status != SubTaskStatus.TO_REVIEW:
                 break
+            if not review:
+                SubTask.objects.filter(pk=st.pk).update(status=SubTaskStatus.DONE)
+                st.refresh_from_db()
+                break
             verdict = review_subtask(st)
             st.refresh_from_db()
             if on_step:
@@ -387,6 +396,6 @@ def run_mission_sequential(mission, on_step=None):
             if verdict != REDO:
                 break
     if finish_mission_if_complete(mission.pk) == "assemble":
-        assemble_mission(mission.pk)
+        assemble_mission(mission.pk, use_claude=review)
     mission.refresh_from_db()
     return mission

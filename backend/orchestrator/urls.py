@@ -4,6 +4,7 @@ from rest_framework.routers import DefaultRouter
 from .api import (
     AgentViewSet,
     AIModelViewSet,
+    BenchmarkRunViewSet,
     CallLogViewSet,
     ClientViewSet,
     DashboardView,
@@ -23,6 +24,7 @@ router.register("calls", CallLogViewSet)
 router.register("agents", AgentViewSet)
 router.register("clients", ClientViewSet)
 router.register("domains", DomainViewSet)
+router.register("benchmarks", BenchmarkRunViewSet)
 
 urlpatterns = [
     path("auth/csrf/", CsrfView.as_view(), name="auth-csrf"),

@@ -20,11 +20,12 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from . import artifacts, dashboard, missionfiles, notify, routing_config, services, stats, tasks
-from .models import Agent, AIModel, CallLog, Client, Domain, Mission, MissionStatus, SubTask, SubTaskStatus
+from .models import Agent, AIModel, BenchmarkRun, CallLog, Client, Domain, Mission, MissionStatus, SubTask, SubTaskStatus
 from .permissions import ClientPermission, IsAdminOrReadOnly, is_admin
 from .serializers import (
     AgentSerializer,
     AIModelSerializer,
+    BenchmarkRunSerializer,
     CallLogListSerializer,
     CallLogSerializer,
     ClientSerializer,
@@ -395,6 +396,22 @@ class CallLogViewSet(viewsets.ReadOnlyModelViewSet):
         )
         resp["Content-Disposition"] = f'attachment; filename="journal-{stamp}.{fmt}"'
         return resp
+
+
+class BenchmarkRunViewSet(viewsets.ReadOnlyModelViewSet):
+    """Historique des missions de référence (?domain= &case=) : comparer avant / après un changement de modèle."""
+
+    queryset = BenchmarkRun.objects.all()
+    serializer_class = BenchmarkRunSerializer
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        p = self.request.query_params
+        if p.get("domain"):
+            qs = qs.filter(domain=p["domain"])
+        if p.get("case"):
+            qs = qs.filter(case=p["case"])
+        return qs[:200]
 
 
 class DashboardView(APIView):

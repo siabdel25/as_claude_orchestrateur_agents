@@ -1,0 +1,47 @@
+[
+  {
+    "numero": "FA-2026-101",
+    "date": "03/10/2026",
+    "client": "Dupont SARL",
+    "total_ht": 90.0,
+    "tva": 18.0,
+    "total_ttc": 108.0,
+    "echeance": "02/11/2026"
+  },
+  {
+    "numero": "FA-2026-102",
+    "date": "07/10/2026",
+    "client": "Martin & Fils",
+    "total_ht": 137.5,
+    "tva": 27.5,
+    "total_ttc": 165.0,
+    "echeance": "06/11/2026"
+  },
+  {
+    "numero": "FA-2026-103",
+    "date": "15/10/2026",
+    "client": "Boulangerie Leroy",
+    "total_ht": 59.9,
+    "tva": 11.98,
+    "total_ttc": 71.88,
+    "echeance": "14/11/2026"
+  },
+  {
+    "numero": "FA-2026-104",
+    "date": "21/10/2026",
+    "client": "Atelier Nguyen",
+    "total_ht": 147.0,
+    "tva": 29.4,
+    "total_ttc": 176.4,
+    "echeance": "20/11/2026"
+  },
+  {
+    "numero": "FA-2026-105",
+    "date": "28/10/2026",
+    "client": "Café des Arts",
+    "total_ht": 148.0,
+    "tva": 29.6,
+    "total_ttc": 177.6,
+    "echeance": "27/11/2026"
+  }
+]

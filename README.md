@@ -203,6 +203,24 @@ résultat est le livrable). Sans Claude (budget atteint, clé absente), le livra
 Essai réel (sous Docker) : facture native → `pdf_text` en 34 ms ; facture scannée → `pdf_text` échoue (pas de texte),
 `pdf_ocr` réussit en ~1 s ; `glm-ocr` lit la même page en ~1 s ; `qwen3.5:9b` structure les champs en JSON exact en ~21 s.
 
+## Missions de référence (mesure de la qualité)
+
+Jeux de missions types par domaine, versionnés dans `backend/config/benchmarks/<domaine>/<cas>/` : `case.yaml`
+(consigne, résultat attendu, plan fixe facultatif), `input/` (fichiers fixes), résultat attendu (`expected.json`).
+
+```bash
+manage.py run_benchmark documents                  # avec relecture et assemblage par Claude
+manage.py run_benchmark documents --no-review      # modèles et outils seuls (sans Claude)
+manage.py run_benchmark documents --planner        # plan demandé à Claude au lieu du plan fixe
+```
+
+Pour chaque exécution : score (JSON comparé champ par champ, montants et dates normalisés ; texte libre noté par
+Claude de 0 à 10), coût, durée, corrections, modèles utilisés par sous-tâche, écarts relevés, et écart avec
+l'exécution précédente. Historique : `GET /api/benchmarks/?domain=&case=`.
+
+Cas fourni : **documents/factures** — 5 factures (3 natives, 2 scannées), 35 champs. Mesures sur la RTX 3060
+(`--no-review`) : `qwen3.5:9b` 100 % en 11 s ; `qwen2.5-coder:14b` 100 % en 48 s.
+
 ## Journal et coûts
 
 Chaque appel (plan, exécution, relecture, reprise) est enregistré avec prompt, réponse, jetons, coût, durée et

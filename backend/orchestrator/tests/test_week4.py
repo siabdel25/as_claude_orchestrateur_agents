@@ -439,7 +439,7 @@ def test_dashboard_comfy_state(mocker, settings):
 # --- Fichiers de mission ------------------------------------------------
 
 @pytest.mark.parametrize("bad", ["../x", "/etc/passwd", "work/../../x", "autre/x", ""])
-def test_safe_path_rejects_escapes(bad):
+def test_safe_path_rejects_escapes(db, bad):
     with pytest.raises(artifacts.UnsafePath):
         artifacts.safe_path(1, bad)
 

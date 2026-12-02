@@ -185,6 +185,7 @@ class CallRole(models.TextChoices):
     REVIEW = "review", "Relecture"
     TAKEOVER = "takeover", "Reprise par Claude"
     ASSEMBLE = "assemble", "Assemblage final"
+    GRADE = "grade", "Notation (mission de référence)"
 
 
 class CallLog(models.Model):
@@ -215,3 +216,28 @@ class CallLog(models.Model):
 
     def __str__(self):
         return f"{self.role} {self.model_name} ({'ok' if self.ok else 'échec'})"
+
+
+class BenchmarkRun(models.Model):
+    """Exécution d'une mission de référence : score, coût, durée, corrections, modèles utilisés (historique)."""
+
+    domain = models.CharField(max_length=80)
+    case = models.CharField(max_length=80)
+    mission = models.ForeignKey(Mission, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    ok = models.BooleanField(default=False)
+    score = models.FloatField(null=True, blank=True)  # 0 à 1 ; vide si la notation est impossible
+    cost_usd = models.DecimalField(max_digits=10, decimal_places=6, default=Decimal("0"))
+    duration_s = models.FloatField(default=0)
+    corrections = models.PositiveIntegerField(default=0)
+    review = models.BooleanField(default=True)  # relecture par Claude pendant l'exécution
+    fixed_plan = models.BooleanField(default=True)
+    config = models.JSONField(default=dict, blank=True)  # modèles utilisés par sous-tâche
+    details = models.JSONField(default=dict, blank=True)  # écarts relevés par la notation
+    error = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self):
+        return f"{self.domain}/{self.case} {self.score}"
