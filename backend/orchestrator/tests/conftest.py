@@ -1,0 +1,70 @@
+import json
+
+import pytest
+
+from orchestrator.connectors import CallResult, ConnectorError
+from orchestrator.models import AIModel, Mission, SubTask
+
+
+@pytest.fixture
+def baskets(db):
+    return {
+        "claude": AIModel.objects.create(name="claude-opus-5-5", basket="claude", cost_in=4, cost_out=20, priority=10),
+        "cloud": AIModel.objects.create(name="deepseek/deepseek-v4.1-flash", basket="cloud", cost_in=1, cost_out=2),
+        "local": AIModel.objects.create(name="qwen3.5:9b", basket="local"),
+    }
+
+
+@pytest.fixture
+def mission(db):
+    return Mission.objects.create(prompt="Écris une fonction slugify et ses tests", budget_usd=1)
+
+
+@pytest.fixture
+def make_subtask(mission):
+    counter = {"n": 0}
+
+    def _make(**kw):
+        counter["n"] += 1
+        defaults = {"ref": f"t{counter['n']}", "kind": "tests", "instruction": "Fais X", "position": counter["n"]}
+        defaults.update(kw)
+        return SubTask.objects.create(mission=kw.pop("mission", mission), **defaults)
+
+    return _make
+
+
+class FakeLLM:
+    """Remplace connectors.call. Chaque panier a une file de réponses (str, dict JSON ou exception)."""
+
+    def __init__(self):
+        self.queues = {"claude": [], "cloud": [], "local": []}
+        self.calls = []
+
+    def push(self, basket, *items):
+        self.queues[basket].extend(items)
+        return self
+
+    def __call__(self, basket, model, system, prompt, *, json_schema=None, effort=None):
+        self.calls.append({"basket": basket, "model": model, "system": system, "prompt": prompt, "schema": json_schema})
+        if not self.queues[basket]:
+            raise AssertionError(f"Appel inattendu au panier {basket} ({model})")
+        item = self.queues[basket].pop(0)
+        if isinstance(item, Exception):
+            raise item
+        text = json.dumps(item) if isinstance(item, (dict, list)) else item
+        return CallResult(text, 1000, 500, model)
+
+    def baskets_called(self):
+        return [c["basket"] for c in self.calls]
+
+
+@pytest.fixture
+def llm(monkeypatch):
+    fake = FakeLLM()
+    monkeypatch.setattr("orchestrator.connectors.call", fake)
+    return fake
+
+
+@pytest.fixture
+def down():
+    return ConnectorError("service injoignable")

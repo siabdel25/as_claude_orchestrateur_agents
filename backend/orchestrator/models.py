@@ -1,0 +1,94 @@
+from decimal import Decimal
+
+from django.db import models
+
+
+class Basket(models.TextChoices):
+    CLAUDE = "claude", "Claude"
+    CLOUD = "cloud", "Cloud économique (OpenRouter)"
+    LOCAL = "local", "Local (Ollama / ComfyUI)"
+
+
+class AIModel(models.Model):
+    """Un modèle exécutant, rangé dans un panier. Coûts en $ par million de jetons."""
+
+    name = models.CharField(max_length=150, unique=True)  # ex. qwen3.5:9b, deepseek/deepseek-v4.1-flash
+    basket = models.CharField(max_length=10, choices=Basket.choices)
+    cost_in = models.DecimalField(max_digits=10, decimal_places=4, default=Decimal("0"))
+    cost_out = models.DecimalField(max_digits=10, decimal_places=4, default=Decimal("0"))
+    priority = models.PositiveIntegerField(default=100, help_text="Plus petit = choisi en premier dans le panier")
+    active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["basket", "priority", "id"]
+
+    def __str__(self):
+        return f"{self.basket}:{self.name}"
+
+
+class MissionStatus(models.TextChoices):
+    DRAFT = "draft", "Brouillon"
+    PLANNING = "planning", "Planification"
+    PLANNED = "planned", "Plan à valider"
+    RUNNING = "running", "En cours"
+    DONE = "done", "Terminée"
+    FAILED = "failed", "Échec"
+
+
+class Mission(models.Model):
+    prompt = models.TextField()
+    status = models.CharField(max_length=20, choices=MissionStatus.choices, default=MissionStatus.DRAFT)
+    plan = models.JSONField(null=True, blank=True)
+    error = models.TextField(blank=True)
+    budget_usd = models.DecimalField(max_digits=8, decimal_places=2, default=Decimal("1"))
+    claude_cost = models.DecimalField(max_digits=10, decimal_places=6, default=Decimal("0"))  # plan + relectures
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"Mission {self.pk} ({self.status})"
+
+
+class SubTaskStatus(models.TextChoices):
+    PENDING = "pending", "En attente"
+    QUEUED = "queued", "En file"
+    RUNNING = "running", "En cours"
+    TO_REVIEW = "to_review", "À relire"
+    DONE = "done", "Validée"
+    REJECTED = "rejected", "Rejetée"
+    FAILED = "failed", "Échec"
+    BUDGET_BLOCKED = "budget_blocked", "Bloquée (budget)"
+
+
+TERMINAL_STATUSES = {SubTaskStatus.DONE, SubTaskStatus.REJECTED, SubTaskStatus.FAILED, SubTaskStatus.BUDGET_BLOCKED}
+
+
+class SubTask(models.Model):
+    mission = models.ForeignKey(Mission, related_name="subtasks", on_delete=models.CASCADE)
+    position = models.PositiveIntegerField(default=0)
+    ref = models.CharField(max_length=50)
+    kind = models.CharField(max_length=50)  # tests, review, frontend, summary…
+    instruction = models.TextField()
+    acceptance = models.TextField(blank=True)  # critères de validation donnés par Claude
+    depends_on = models.JSONField(default=list, blank=True)
+    sensitive = models.BooleanField(default=False)
+    model = models.ForeignKey(AIModel, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    status = models.CharField(max_length=20, choices=SubTaskStatus.choices, default=SubTaskStatus.PENDING)
+    result = models.TextField(blank=True)
+    feedback = models.TextField(blank=True)  # dernière correction demandée par Claude
+    error = models.TextField(blank=True)
+    attempts = models.PositiveIntegerField(default=0)  # nombre de "redo" demandés
+    tokens_in = models.IntegerField(default=0)
+    tokens_out = models.IntegerField(default=0)
+    cost_usd = models.DecimalField(max_digits=10, decimal_places=6, default=Decimal("0"))
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["mission", "position", "id"]
+        constraints = [models.UniqueConstraint(fields=["mission", "ref"], name="unique_ref_per_mission")]
+
+    def __str__(self):
+        return f"{self.ref} [{self.kind}] {self.status}"

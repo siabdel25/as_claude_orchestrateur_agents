@@ -1,0 +1,11 @@
+Django>=5.2,<5.3
+djangorestframework==3.18.3
+django-environ==0.14.0
+celery==5.7.0
+redis==8.2.0
+anthropic==2.16.0
+openai==3.62.2
+PyYAML==6.0.4
+psycopg[binary]==3.3.9
+httpx==0.29.0
+daphne==4.2.3

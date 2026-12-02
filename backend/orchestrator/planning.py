@@ -1,0 +1,124 @@
+"""Lecture et validation des réponses JSON de Claude (plan et relecture)."""
+import json
+import re
+
+from django.conf import settings
+
+_FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
+_REF = re.compile(r"^[A-Za-z0-9_-]{1,50}$")
+_KIND = re.compile(r"[^a-z0-9_]+")
+
+PLAN_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "subtasks": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "ref": {"type": "string"},
+                    "kind": {"type": "string"},
+                    "instruction": {"type": "string"},
+                    "acceptance": {"type": "string"},
+                    "sensitive": {"type": "boolean"},
+                    "depends_on": {"type": "array", "items": {"type": "string"}},
+                },
+                "required": ["ref", "kind", "instruction", "acceptance", "sensitive", "depends_on"],
+                "additionalProperties": False,
+            },
+        }
+    },
+    "required": ["subtasks"],
+    "additionalProperties": False,
+}
+
+REVIEW_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "verdict": {"type": "string", "enum": ["ok", "redo", "takeover"]},
+        "feedback": {"type": "string"},
+        "final": {"type": "string"},
+    },
+    "required": ["verdict", "feedback", "final"],
+    "additionalProperties": False,
+}
+
+
+class PlanError(ValueError):
+    pass
+
+
+def extract_json(text):
+    """Accepte du JSON nu, entouré de ``` ou précédé de texte."""
+    s = _FENCE.sub("", text.strip()).strip()
+    try:
+        return json.loads(s)
+    except json.JSONDecodeError:
+        pass
+    starts = [i for i in (s.find("{"), s.find("[")) if i >= 0]
+    if starts:
+        try:
+            obj, _ = json.JSONDecoder().raw_decode(s[min(starts):])
+            return obj
+        except json.JSONDecodeError:
+            pass
+    raise PlanError("La réponse n'est pas du JSON valide")
+
+
+def normalize_kind(kind):
+    k = _KIND.sub("_", str(kind).strip().lower()).strip("_")
+    return k[:50] or "other"
+
+
+def parse_plan(text):
+    data = extract_json(text)
+    items = data.get("subtasks") if isinstance(data, dict) else data
+    if not isinstance(items, list) or not items:
+        raise PlanError("Le plan doit contenir au moins une sous-tâche")
+    if len(items) > settings.MAX_SUBTASKS:
+        raise PlanError(f"Plan trop long : {len(items)} sous-tâches (max {settings.MAX_SUBTASKS})")
+
+    plan, refs = [], set()
+    for i, raw in enumerate(items, start=1):
+        if not isinstance(raw, dict):
+            raise PlanError(f"Sous-tâche {i} : objet attendu")
+        ref = str(raw.get("ref") or f"t{i}").strip()
+        if not _REF.match(ref):
+            raise PlanError(f"Sous-tâche {i} : identifiant invalide '{ref}'")
+        if ref in refs:
+            raise PlanError(f"Identifiant en double : '{ref}'")
+        instruction = str(raw.get("instruction") or "").strip()
+        if not instruction:
+            raise PlanError(f"Sous-tâche '{ref}' : consigne vide")
+        depends = raw.get("depends_on") or []
+        if not isinstance(depends, list):
+            raise PlanError(f"Sous-tâche '{ref}' : depends_on doit être une liste")
+        refs.add(ref)
+        plan.append(
+            {
+                "ref": ref,
+                "kind": normalize_kind(raw.get("kind") or "other"),
+                "instruction": instruction,
+                "acceptance": str(raw.get("acceptance") or "").strip(),
+                "sensitive": bool(raw.get("sensitive", False)),
+                "depends_on": [str(d) for d in depends],
+            }
+        )
+    for st in plan:
+        unknown = set(st["depends_on"]) - refs
+        if unknown:
+            raise PlanError(f"Sous-tâche '{st['ref']}' dépend d'identifiants inconnus : {sorted(unknown)}")
+        if st["ref"] in st["depends_on"]:
+            raise PlanError(f"Sous-tâche '{st['ref']}' dépend d'elle-même")
+    return plan
+
+
+def parse_review(text):
+    data = extract_json(text)
+    if not isinstance(data, dict) or data.get("verdict") not in ("ok", "redo", "takeover"):
+        raise PlanError("Verdict de relecture invalide")
+    return {
+        "verdict": data["verdict"],
+        "feedback": str(data.get("feedback") or "").strip(),
+        "final": str(data.get("final") or "").strip(),
+    }

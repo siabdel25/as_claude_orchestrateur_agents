@@ -1,0 +1,20 @@
+# Image commune à api, worker-cloud et worker-gpu.
+FROM python:3.13-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    DJANGO_SETTINGS_MODULE=harness.settings.prod
+
+WORKDIR /app
+RUN useradd --create-home --uid 1000 app
+
+COPY requirements.txt .
+RUN pip install -r requirements.txt
+
+COPY . .
+RUN mkdir -p /app/artifacts && chown -R app:app /app/artifacts
+
+USER app
+EXPOSE 8000
+CMD ["daphne", "-b", "0.0.0.0", "-p", "8000", "harness.asgi:application"]

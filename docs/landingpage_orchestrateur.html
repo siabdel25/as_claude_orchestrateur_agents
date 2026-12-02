@@ -1,0 +1,175 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harness multi-agents — Claude orchestrateur</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+<style>
+  body { background:#0f1115; color:#e6e6e6; }
+  .card { background:#181b22; border-color:#2a2f3a; color:#e6e6e6; }
+  .muted { color:#9aa3b2; }
+  .node { border:1px solid #2a2f3a; border-radius:12px; padding:1rem; background:#181b22; height:100%; }
+  .node.lead { border-color:#d97757; box-shadow:0 0 0 1px #d97757 inset; }
+  .arrow { font-size:1.6rem; color:#d97757; text-align:center; }
+  .badge-claude { background:#d97757; }
+  .badge-cloud { background:#3b82f6; }
+  .badge-local { background:#10b981; }
+  .nav-pills .nav-link.active { background:#d97757; }
+  .nav-pills .nav-link { color:#e6e6e6; }
+  .step { border-left:3px solid #d97757; padding-left:1rem; margin-bottom:1rem; }
+</style>
+</head>
+<body>
+<div id="app" class="container py-5">
+
+  <header class="mb-5">
+    <span class="badge bg-secondary mb-2">Cahier des charges · résumé</span>
+    <h1 class="display-6 fw-bold">Claude décide. Les modèles locaux et cloud exécutent.</h1>
+    <p class="muted lead">Un harness Django + Vue autour de Claude comme orchestrateur, pour une RTX 3060 12 Go sous Debian 13.</p>
+    <div class="row g-3 mt-3">
+      <div class="col-6 col-md-3" v-for="s in stats" :key="s.label">
+        <div class="card p-3 text-center"><div class="h3 mb-0">{{ s.value }}</div><small class="muted">{{ s.label }}</small></div>
+      </div>
+    </div>
+  </header>
+
+  <ul class="nav nav-pills mb-4 flex-wrap gap-2">
+    <li class="nav-item" v-for="t in tabs" :key="t.id">
+      <button class="nav-link" :class="{active: tab===t.id}" @click="tab=t.id">{{ t.label }}</button>
+    </li>
+  </ul>
+
+  <!-- Architecture -->
+  <section v-if="tab==='archi'">
+    <h2 class="h4 mb-3">Flux d'une mission</h2>
+    <div class="row g-3 align-items-stretch">
+      <template v-for="(n,i) in flow" :key="n.title">
+        <div class="col-md">
+          <div class="node" :class="{lead:n.lead}">
+            <strong>{{ n.title }}</strong>
+            <p class="small muted mb-0 mt-1">{{ n.text }}</p>
+          </div>
+        </div>
+        <div class="col-md-auto arrow d-none d-md-flex align-items-center" v-if="i<flow.length-1">→</div>
+      </template>
+    </div>
+    <p class="muted small mt-3">Orchestrateur = Claude, le cerveau. Harness = tout le reste : routeur, connecteurs, file de tâches, journal, interface.</p>
+  </section>
+
+  <!-- Paniers -->
+  <section v-if="tab==='paniers'">
+    <h2 class="h4 mb-3">Les trois paniers</h2>
+    <div class="row g-3">
+      <div class="col-md-4" v-for="b in baskets" :key="b.name">
+        <div class="card h-100 p-3">
+          <span class="badge mb-2 align-self-start" :class="b.cls">{{ b.name }}</span>
+          <h3 class="h6">{{ b.models }}</h3>
+          <p class="small muted">{{ b.role }}</p>
+          <p class="small mb-0"><strong>Coût :</strong> {{ b.cost }}</p>
+        </div>
+      </div>
+    </div>
+    <div class="card p-3 mt-3">
+      <strong>Repli automatique</strong>
+      <p class="small muted mb-0">Local → Cloud économique → Claude. Données sensibles : local uniquement.</p>
+    </div>
+  </section>
+
+  <!-- Stack -->
+  <section v-if="tab==='stack'">
+    <h2 class="h4 mb-3">Pile technique</h2>
+    <div class="table-responsive">
+      <table class="table table-dark table-striped align-middle">
+        <thead><tr><th>Couche</th><th>Choix</th></tr></thead>
+        <tbody><tr v-for="r in stack" :key="r[0]"><td>{{ r[0] }}</td><td>{{ r[1] }}</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Plan -->
+  <section v-if="tab==='plan'">
+    <h2 class="h4 mb-3">Plan en quatre semaines</h2>
+    <div class="row g-3">
+      <div class="col-md-6" v-for="w in weeks" :key="w.n">
+        <div class="card h-100 p-3">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <strong>Semaine {{ w.n }} — {{ w.title }}</strong>
+            <input class="form-check-input" type="checkbox" v-model="w.done">
+          </div>
+          <ul class="small muted mb-0"><li v-for="i in w.items" :key="i">{{ i }}</li></ul>
+        </div>
+      </div>
+    </div>
+    <div class="progress mt-3" style="height:8px">
+      <div class="progress-bar" style="background:#d97757" :style="{width: progress+'%'}"></div>
+    </div>
+    <small class="muted">{{ progress }} % terminé</small>
+  </section>
+
+  <!-- Risques -->
+  <section v-if="tab==='risques'">
+    <h2 class="h4 mb-3">Points de vigilance</h2>
+    <div class="step" v-for="r in risks" :key="r"><p class="mb-0">{{ r }}</p></div>
+  </section>
+
+</div>
+
+<script>
+Vue.createApp({
+  data() {
+    return {
+      tab: 'archi',
+      tabs: [
+        {id:'archi', label:'Architecture'}, {id:'paniers', label:'Paniers'},
+        {id:'stack', label:'Stack'}, {id:'plan', label:'Plan'}, {id:'risques', label:'Risques'}
+      ],
+      stats: [
+        {value:'12 Go', label:'VRAM RTX 3060'}, {value:'3', label:'paniers de modèles'},
+        {value:'4', label:'semaines'}, {value:'1', label:'orchestrateur : Claude'}
+      ],
+      flow: [
+        {title:'Mission', text:'Saisie dans l\'interface Vue, avec un budget.'},
+        {title:'Claude planifie', text:'Découpe en sous-tâches JSON, avec dépendances.', lead:true},
+        {title:'Routeur', text:'Règles YAML : type, confidentialité, budget, GPU libre.'},
+        {title:'Exécutants', text:'Ollama, OpenRouter, ComfyUI via Celery.'},
+        {title:'Claude relit', text:'Valide, demande une correction ou reprend, puis assemble.', lead:true}
+      ],
+      baskets: [
+        {name:'1 · Claude', cls:'badge-claude', models:'Claude Code / Agent SDK', role:'Décider, découper, arbitrer, relire, assembler.', cost:'le plus élevé, réservé au jugement'},
+        {name:'2 · Cloud économique', cls:'badge-cloud', models:'OpenRouter : DeepSeek, GLM, Kimi, Gemini', role:'Gros contextes, front-end, tâches trop lourdes pour la carte.', cost:'faible, à l\'usage'},
+        {name:'3 · Local', cls:'badge-local', models:'Ollama (Qwen3 8B/14B) + ComfyUI', role:'Volume, tâches répétitives, données sensibles, image et vidéo.', cost:'gratuit hors électricité'}
+      ],
+      stack: [
+        ['OS','Debian 13, Windows ponctuellement'],
+        ['Back-end','Python, Django, Django REST Framework'],
+        ['Asynchrone','Celery + Redis (file gpu à 1, file cloud à 4)'],
+        ['Base de données','SQLite en dev et tests, PostgreSQL en production'],
+        ['Temps réel','Django Channels (WebSocket)'],
+        ['Front-end','Vue.js, Axios, Bootstrap'],
+        ['Déploiement','Docker Compose + nvidia-container-toolkit']
+      ],
+      weeks: [
+        {n:1, title:'Noyau', done:false, items:['Modèles Django et paniers','Connecteurs Claude / Ollama / OpenRouter','Plan par Claude, exécution, relecture','API DRF']},
+        {n:2, title:'Interface', done:false, items:['Tableau de bord','Vue mission en cartes','Page des paniers','Proxy Vite vers Django']},
+        {n:3, title:'Routage et coûts', done:false, items:['Files Celery par panier','Budget et blocage','Journal des appels','WebSocket et statistiques']},
+        {n:4, title:'Extensions', done:false, items:['Bibliothèque d\'agents .claude/agents','ComfyUI image, vidéo, musique','Parallélisme avec dépendances','Docker Compose complet']}
+      ],
+      risks: [
+        'Déléguer ne réduit pas le quota Claude en soi : cela déplace le volume.',
+        'Un petit modèle mal briefé coûte plus en relecture qu\'il ne fait gagner.',
+        'Ollama et ComfyUI ne doivent jamais occuper la carte en même temps.',
+        'Les ponts communautaires évoluent vite : les isoler derrière un adaptateur.',
+        'Vérifier la confidentialité de chaque fournisseur OpenRouter avant d\'y envoyer du code.'
+      ]
+    };
+  },
+  computed: {
+    progress() { return Math.round(this.weeks.filter(w => w.done).length / this.weeks.length * 100); }
+  }
+}).mount('#app');
+</script>
+</body>
+</html>

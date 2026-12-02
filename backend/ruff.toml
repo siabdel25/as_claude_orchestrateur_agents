@@ -1,0 +1,9 @@
+line-length = 130
+target-version = "py313"
+extend-exclude = ["orchestrator/migrations"]
+
+[lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[lint.per-file-ignores]
+"orchestrator/tests/*" = ["E501"]

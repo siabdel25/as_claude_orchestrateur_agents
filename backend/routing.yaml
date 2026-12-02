@@ -1,0 +1,16 @@
+# Règles de routage : type de sous-tâche -> panier de départ.
+# Paniers : claude, cloud (OpenRouter), local (Ollama / ComfyUI).
+# Le fichier est relu automatiquement quand il change.
+rules:
+  tests: local
+  review: local
+  summary: local
+  extraction: local
+  docs: local
+  code: local
+  frontend: cloud
+  big_context: cloud
+  architecture: claude
+default: local
+# Ordre de repli en cas d'échec. Les sous-tâches "sensitive" sautent toujours "cloud".
+fallback: [local, cloud, claude]
