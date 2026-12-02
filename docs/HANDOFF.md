@@ -8,8 +8,10 @@ _Dernière mise à jour : 2026-12-02, fin de semaine 3._
 - Semaine 3 vérifiée dans le navigateur sous Docker (port 8095 sur cette machine) : budget bloquant puis relevé,
   relance (reprise à la relecture), journal et export, réglages et paniers réécrivant `backend/config/routing.yaml`.
 - Contexte Ollama réglé par modèle après mesure sur la RTX 3060 (demande de l'utilisateur) : voir README.
-- **Cahier enrichi (semaine 5)** : sept points A1–A7 attendent l'arbitrage de l'utilisateur (`docs/TODO.md`).
-  Ne pas toucher au code qu'ils concernent avant sa réponse.
+- **Cahier enrichi deux fois (semaine 5)** : domaines, fichiers, découverte de modèles, outils ; puis paniers
+  recommandés par domaine, priorités après la semaine 4 (P1 Documents → P2 authentification et missions de référence
+  → P3 autres domaines → plus tard découverte Hugging Face), authentification, missions de référence.
+  Huit points A1–A8 attendent l'arbitrage de l'utilisateur (`docs/TODO.md`). Ne pas toucher au code qu'ils concernent avant sa réponse.
 
 ## Prochaine étape précise
 
@@ -22,7 +24,7 @@ Attendre le « go » de l'utilisateur pour la semaine 4 (et ses réponses sur A1
 2. **Exécution parallèle** : `ref` et `depends_on` existent déjà sur `SubTask` ; ajouter `launch_ready(mission)`
    (au lancement et après chaque sous-tâche validée), ne dispatcher que les sous-tâches dont les dépendances sont `done`,
    transmettre les résultats des dépendances dans le prompt ; assemblage final par Claude (`CallRole.ASSEMBLE`).
-3. **ComfyUI** : service Docker (image à vérifier), `connectors/comfy.py` (`comfy:` → workflow JSON, fichiers dans
+3. **ComfyUI** (modèles recommandés : Z-Image-Turbo 6B ou FLUX.2 [klein] 4B pour l'image, Wan 2.2 TI2V 5B pour la vidéo) : service Docker (image à vérifier), `connectors/comfy.py` (`comfy:` → workflow JSON, fichiers dans
    `artifacts/`), file `gpu`, décharger Ollama (`keep_alive: 0`) avant chaque job ComfyUI ; VRAM ComfyUI au tableau de bord.
 4. Tests, vérification navigateur, README, TODO, HANDOFF, commit « Semaine 4 ».
 
@@ -77,6 +79,7 @@ Attendre le « go » de l'utilisateur pour la semaine 4 (et ses réponses sur A1
 | A5 installation de paquets | `backend/Dockerfile`, requirements |
 | A6 client / domaine sur `Mission` | `models.Mission`, `MissionSerializer`, `Dashboard.vue`, `run_mission` |
 | A7 recherche Ollama | aucun (nouveau), mais conditionne la conception de la découverte |
+| A8 authentification | toutes les vues de `api.py`, `consumers.py` (WebSocket), `run_mission`, `frontend` (connexion, CSRF), tous les tests |
 
 ## Problèmes ouverts
 

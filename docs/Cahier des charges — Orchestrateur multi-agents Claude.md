@@ -105,6 +105,25 @@ Fonctionnement :
 - Ordre de préférence du routeur : outil, puis local, puis cloud économique, puis Claude.
 - La découverte fonctionne comme pour les modèles : Claude peut suggérer un paquet Python adapté, et l'utilisateur valide son installation.
 
+### Paniers recommandés par domaine (décembre 2026)
+
+Pour une RTX 3060 12 Go, avec une colonne pour un poste à 16–24 Go. À tester sur les missions de référence avant activation ; vérifier la licence de chaque modèle avant un usage client.
+
+| Domaine | Outils classiques | Local 12 Go — déjà installé | Local 12 Go — à installer | Si plus de VRAM | Cloud économique |
+| --- | --- | --- | --- | --- | --- |
+| Documents (PDF, OCR) | PyMuPDF, pdfplumber, OCRmyPDF, Docling | glm-ocr (extraction JSON), PaddleOCR-VL 1.6, minicpm-v4.5 (pages complexes) | — | MinerU2.5-Pro, Chandra OCR 2 pour les scans difficiles | Modèle à grand contexte pour les gros dossiers, hors données sensibles |
+| Recherche dans les documents | — | bge-m3 (embedding multilingue, à garder) | — | — | — |
+| Texte général, résumés | — | qwen3.5:9b (remplace Qwen3 8B), ministral-3 3b / 8b / 14b, minicpm5-2b, mimo-distill:9b (raisonnement) | — | — | DeepSeek, GLM |
+| Code | ruff, black, pytest | qwen2.5-coder:14b (principal), qwen2.5-coder:3b (tâches rapides), gemma4:12b | — | qwen3-coder:30b (19 Go, contexte 256K), devstral:24b | DeepSeek, GLM |
+| Visuels produits (image) | rembg, Pillow, ImageMagick | — | ComfyUI : Z-Image-Turbo 6B ou FLUX.2 \[klein\] 4B (usage commercial) | Qwen Image Edit pour retoucher et combiner des photos produits | Génération haut de gamme si besoin |
+| Vidéo | ffmpeg | — | ComfyUI : Wan 2.2 TI2V 5B (Apache 2.0, \~720p, plusieurs minutes par clip) | Wan 2.2 14B, LTX-2.5, HunyuanVideo 1.5 | Génération vidéo à la demande |
+
+Nettoyage conseillé : un seul modèle d'embedding suffit ; Qwen3-Embedding:0.6b et embeddinggemma peuvent être supprimés si bge-m3 donne satisfaction.
+
+Points de vigilance : un seul gros modèle à la fois sur la carte ; certains modèles ont des soucis d'appel d'outils dans Ollama, à valider sur les tests ; les classements évoluent vite, à revoir chaque trimestre.
+
+Sources : [vdf.ai — OCR local](https://vdf.ai/blog/best-local-ocr-models/), [Refusal Rate — modèles de vision Ollama](https://refusalrate.com/ollama-vision-models), [PromptQuorum — vision locale](https://www.promptquorum.com/power-local-llm/local-vision-models-llava-ollama-2026), [andrew.ooo — OCR](https://andrew.ooo/answers/best-open-source-ocr-models-2026-ranked/), [PromptQuorum — code 12 Go](https://www.promptquorum.com/prompt-bites/best-local-llm-coding-12gb-vram), [LocalAIMaster — code 12 Go](https://localaimaster.com/vram/best-coding-llm-12gb-vram), [Morph — modèles Ollama](https://www.morphllm.com/best-ollama-models), [haimaker — paliers de VRAM](https://haimaker.ai/blog/ollama-coding-models-by-nvidia-rtx-vram/), [vdf.ai — image locale](https://vdf.ai/blog/best-local-image-generation-models/), [Best Free Web Resources — image](https://www.bestfreewebresources.com/best-local-image-generation-models-2026), [vdf.ai — vidéo locale](https://vdf.ai/blog/best-local-video-generation-models/), [ossium — vidéo 8–24 Go](https://blog.ossium.in/what-s-the-best-open-source-ai-video-model-you-can-actually-run-8gb-24gb-vram), [ScriptByAI — vidéo](https://www.scriptbyai.com/best-open-ai-video-generation-models/).
+
 ## 4. Exigences fonctionnelles
 
 - **F1 — Saisie d'une mission** : texte libre, pièces jointes, choix d'un dossier projet.
@@ -150,6 +169,29 @@ Alignée sur la stack habituelle d'Abdel.
 2. **Semaine 2 — Interface** : tableau de bord et vue mission en Vue 3, flux temps réel.
 3. **Semaine 3 — Routage et coûts** : règles YAML, budgets, journal.
 4. **Semaine 4 — Extensions** : ComfyUI, bibliothèque d'agents, exécution parallèle.
+
+### Priorités après la semaine 4
+
+Objectif : un domaine qui marche de bout en bout avant d'en ouvrir d'autres.
+
+1. **Priorité 1 — Domaine Documents (PDF)** : dépôt de PDF, outils classiques (PyMuPDF, OCRmyPDF), un modèle local pour comprendre et structurer, relecture par Claude, livrable dans `output/`.
+2. **Priorité 2 — Sécurité et qualité** : authentification et missions de référence (ci-dessous).
+3. **Priorité 3 — Domaines supplémentaires** : visuels produits avec ComfyUI, puis les autres.
+4. **Plus tard** : découverte des modèles sur Hugging Face, exécution en parallèle avancée.
+
+### Authentification
+
+- Connexion par identifiant et mot de passe (authentification Django), obligatoire pour l'interface et l'API.
+- Sessions pour l'interface Vue, jeton pour l'API et la ligne de commande.
+- Accès aux missions limité à leur propriétaire ; administrateur pour les paniers, domaines et réglages.
+- Interface accessible seulement en réseau local ; accès distant éventuel via VPN, jamais exposée directement sur Internet.
+
+### Missions de référence (mesure de la qualité)
+
+- Un petit jeu de missions types par domaine, avec des fichiers d'entrée fixes et le résultat attendu (ex. 5 factures PDF et les champs à extraire).
+- Une commande `run_benchmark <domaine>` relance ces missions avec les modèles et outils choisis.
+- Pour chaque exécution : score de qualité (comparaison au résultat attendu, notée par Claude quand c'est du texte libre), coût, durée, nombre de corrections demandées.
+- Les résultats sont gardés pour comparer avant et après un changement de modèle ou de règle de routage.
 
 ## 9. Risques et points de vigilance
 

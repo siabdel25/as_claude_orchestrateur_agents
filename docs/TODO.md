@@ -40,17 +40,27 @@ Mis à jour à chaque étape terminée et inclus dans chaque commit. Voir aussi 
 - [x] README, commit de fin de semaine 3
 
 ## Semaine 4 — Extensions
-- [ ] ComfyUI (image, vidéo, musique) dans la file `gpu`, déchargement d'Ollama avant chaque job (`keep_alive: 0`)
+- [ ] ComfyUI (image, vidéo, musique) dans la file `gpu`, déchargement d'Ollama avant chaque job (`keep_alive: 0`) — modèles recommandés par le cahier : Z-Image-Turbo 6B ou FLUX.2 [klein] 4B (image), Wan 2.2 TI2V 5B (vidéo)
 - [ ] Bibliothèque d'agents (format `.claude/agents/*.md`), commande `import_agents`, vue Agents
 - [ ] Exécution parallèle respectant `depends_on`, assemblage final par Claude (`role="assemble"`)
 - [ ] `docker compose up` complet avec ComfyUI
 
-## Semaine 5 — Domaines, fichiers, découverte de modèles, outils (ajouts du cahier du 2026-12-02)
+## Semaine 5 — Domaines, fichiers, outils, authentification, qualité (ajouts du cahier du 2026-12-02)
 
 > Les points marqués ⚠ modifient du code déjà livré : ils attendent l'arbitrage de l'utilisateur
 > (voir « À arbitrer avant la semaine 5 » ci-dessous) avant toute modification du code.
+>
+> **Ordre fixé par le cahier (« Priorités après la semaine 4 ») : un domaine de bout en bout avant d'en ouvrir d'autres.**
+> - P1 — Domaine Documents (PDF) : dépôt de PDF, outils classiques (PyMuPDF, OCRmyPDF), un modèle local pour comprendre et
+>   structurer, relecture par Claude, livrable dans `output/` → sous-ensemble de « Domaines », « Fichiers » et « Outils ».
+> - P2 — Sécurité et qualité : authentification, missions de référence.
+> - P3 — Domaines supplémentaires : visuels produits avec ComfyUI, puis les autres.
+> - Plus tard : découverte des modèles sur Hugging Face, exécution en parallèle avancée.
+>
+> Paniers recommandés par domaine : tableau du cahier (section 3, « Paniers recommandés par domaine »). Pour Documents,
+> déjà installés : glm-ocr, PaddleOCR-VL 1.6, minicpm-v4.5, bge-m3 (embedding). À tester sur les missions de référence avant activation.
 
-### Domaines métier
+### Domaines métier (P1 pour Documents, P3 pour les autres)
 - [ ] Modèles `Client` et `Domain` (agents, modèles par panier avec ordre de préférence, règles, workflows, modèles de mission prêts à l'emploi)
 - [ ] Champ `domain` (et client) sur `Mission` ⚠ A6
 - [ ] Interface : sélecteur client + domaine à la création de mission ; page de gestion des domaines
@@ -59,7 +69,7 @@ Mis à jour à chaque étape terminée et inclus dans chaque commit. Voir aussi 
 - [ ] Planification limitée aux agents, modèles et outils du domaine ⚠ A1
 - [ ] Règles de routage et de confidentialité du domaine prioritaires sur `routing.yaml` ⚠ A1, A2
 
-### Entrées et sorties de fichiers
+### Entrées et sorties de fichiers (P1)
 - [ ] Espace de travail par mission : `artifacts/<client>/<mission_id>/{input,work,output}/`, chemins vérifiés (aucune sortie du dossier)
 - [ ] Portes d'entrée : dépôt de fichiers dans l'interface et l'API DRF ; `run_mission --input <dossier>`
 - [ ] Lecture : PDF → texte ou images de pages (modèle de vision), images telles quelles, découpage des gros documents
@@ -69,7 +79,7 @@ Mis à jour à chaque étape terminée et inclus dans chaque commit. Voir aussi 
 - [ ] Plan : fichiers d'entrée et de sortie attendus par sous-tâche ⚠ A4
 - [ ] Résultat d'un agent en JSON avec liste de fichiers à créer dans `work/` ⚠ A4
 
-### Découverte et installation des modèles locaux
+### Découverte et installation des modèles locaux (plus tard)
 - [ ] Recherche Hugging Face (GGUF) et bibliothèque Ollama, filtres tâche / licence / taille / famille ; familles préférées par domaine (réglables) ⚠ A7
 - [ ] Filtre matériel : modèles et quantifications tenant dans 12 Go de VRAM avec marge pour le contexte
 - [ ] Courte liste de 3 à 5 modèles classée par Claude (usage, taille, quantification, licence, justification)
@@ -78,12 +88,28 @@ Mis à jour à chaque étape terminée et inclus dans chaque commit. Voir aussi 
 - [ ] Page Paniers : suppression d'un modèle d'Ollama et espace disque utilisé
 - [ ] Un seul serveur local (Ollama), pas de LM Studio
 
-### Outils classiques (sans modèle d'IA)
+### Outils classiques (sans modèle d'IA) (P1 : PyMuPDF, OCRmyPDF ; le reste ensuite)
 - [ ] Exécutant de type « outil » : fonction Python déclarée (entrées, sorties, type de tâche), rattachée à un ou plusieurs domaines ⚠ A3
 - [ ] Ordre du routeur : outil → local → cloud → Claude ⚠ A3
 - [ ] Outils de départ : PyMuPDF / pdfplumber, OCRmyPDF / Tesseract, Docling / Camelot, rembg / Pillow, ImageMagick, ffmpeg, ruff / black / pytest
 - [ ] Liste des outils du domaine fournie au planificateur, choisis en priorité pour les étapes mécaniques
 - [ ] Suggestion d'un paquet Python par Claude, installation validée par l'utilisateur ⚠ A5
+
+### Authentification (P2) ⚠ A8
+- [ ] Connexion identifiant + mot de passe (authentification Django), obligatoire pour l'interface et l'API
+- [ ] Sessions pour l'interface Vue, jeton pour l'API et la ligne de commande
+- [ ] Missions visibles par leur seul propriétaire ; rôle administrateur pour paniers, domaines et réglages
+- [ ] WebSocket : connexion refusée sans session, et seulement pour les missions de l'utilisateur
+- [ ] Interface en réseau local uniquement ; accès distant via VPN, jamais exposée sur Internet (documentation)
+
+### Missions de référence (P2)
+- [ ] Jeu de missions types par domaine : fichiers d'entrée fixes et résultat attendu (ex. 5 factures PDF et champs à extraire)
+- [ ] Commande `run_benchmark <domaine>` (modèles et outils choisis)
+- [ ] Par exécution : score de qualité (comparaison au résultat attendu, notée par Claude pour le texte libre), coût, durée, nombre de corrections
+- [ ] Historique des résultats pour comparer avant / après un changement de modèle ou de routage
+
+### Nettoyage conseillé par le cahier (machine hôte, à faire par l'utilisateur)
+- [ ] Garder un seul modèle d'embedding (bge-m3) ; Qwen3-Embedding:0.6b et embeddinggemma supprimables si bge-m3 convient
 
 ### À arbitrer avant la semaine 5 (modifient l'existant)
 - [ ] **A1 — Où vivent les domaines, et qui fait foi ?** Aujourd'hui `routing.yaml` fait foi pour les règles et les paniers (semaine 3). Les règles et les modèles par domaine « priment sur routing.yaml » et sont gérés dans une page : en base, en YAML (un fichier par domaine ?), ou les deux ? Impacte `routing_config.py`, `router.candidates`, le prompt du planificateur.
@@ -92,11 +118,12 @@ Mis à jour à chaque étape terminée et inclus dans chaque commit. Voir aussi 
 - [ ] **A4 — Format du plan et des résultats.** Ajouter les fichiers d'entrée / sortie au schéma du plan et passer le résultat des agents en JSON avec fichiers change `PLAN_SCHEMA`, le prompt exécutant et la lecture des résultats. Risque : les petits modèles locaux produisent un JSON peu fiable (prévoir un mode texte de repli ?).
 - [ ] **A5 — Installer des paquets Python depuis l'interface.** `pip install` à chaud dans un conteneur n'est ni reproductible ni sûr (dépendances non vérifiées, perdu au rebuild). Proposition : Claude suggère, l'utilisateur valide, le paquet est ajouté à `requirements-tools.txt` puis l'image est reconstruite.
 - [ ] **A6 — Client et domaine obligatoires ?** Les missions et l'API actuelles n'en ont pas. Proposition : champs facultatifs avec un domaine « Général » par défaut, pour ne rien casser.
+- [ ] **A8 — Authentification.** Touche toute l'API (permissions sur chaque vue), le WebSocket (contrôle de session et de propriétaire), la commande `run_mission` (jeton ou utilisateur), l'interface (page de connexion, CSRF) et tous les tests. Questions : propriétaire attribué aux missions existantes (premier administrateur ?) ; jeton DRF simple (`TokenAuthentication`) suffisant pour l'API et la ligne de commande ?
 - [ ] **A7 — Recherche dans la bibliothèque Ollama.** Ollama n'offre pas d'API publique de recherche dans sa bibliothèque (seule l'API Hugging Face est documentée pour cela). Accepter de ne chercher que sur Hugging Face (GGUF installables via `hf.co/...`) ?
 
 ## Problèmes connus
 - Port 8080 occupé sur cette machine par `as_shoppy_frm_v2-nginx-1` : régler `WEB_PORT` dans `.env` (testé sur 8095).
-- API sans authentification : acceptable en réseau local uniquement.
+- API sans authentification : acceptable en réseau local uniquement — prévue en semaine 5 (P2, A8).
 - Aucun appel réel à Claude ni à OpenRouter testé (pas de clés) ; tout est simulé dans les tests.
 - `run` lance toutes les sous-tâches sans attendre leurs dépendances (prévu semaine 4) ; la ligne de commande respecte l'ordre.
 - Le budget est vérifié avant chaque appel : un seul appel peut le dépasser légèrement.
