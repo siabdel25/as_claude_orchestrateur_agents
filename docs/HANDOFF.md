@@ -12,7 +12,8 @@ _Dernière mise à jour : 2026-12-02, semaine 4 terminée (ComfyUI sur l'hôte :
 - Vidéo (Wan 2.2 TI2V 5B, ~16 min par clip de 5 s) et musique (ACE-Step 1.5, ~6 s pour 30 s) installées et testées
   réellement après que l'utilisateur a libéré de l'espace (26 Go libres sur /home ensuite). Limite : pilote NVIDIA 550
   trop ancien pour les noyaux CUDA de `comfy_kitchen` → codes audio d'ACE-Step désactivés (voir TODO, problèmes connus).
-- **Huit points A1–A8 attendent toujours l'arbitrage de l'utilisateur** (`docs/TODO.md`). Ne pas toucher au code qu'ils concernent avant sa réponse.
+- **A1–A8 tranchés en relisant le cahier des charges** à la demande de l'utilisateur (« relis le cahier de charge et continue ») :
+  détail dans `docs/TODO.md`. Semaine 5 en cours, priorité 1 : domaine Documents de bout en bout.
 
 ## Prochaine étape précise
 

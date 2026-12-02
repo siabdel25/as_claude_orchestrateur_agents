@@ -49,8 +49,7 @@ Mis à jour à chaque étape terminée et inclus dans chaque commit. Voir aussi 
 
 ## Semaine 5 — Domaines, fichiers, outils, authentification, qualité (ajouts du cahier du 2026-12-02)
 
-> Les points marqués ⚠ modifient du code déjà livré : ils attendent l'arbitrage de l'utilisateur
-> (voir « À arbitrer avant la semaine 5 » ci-dessous) avant toute modification du code.
+> Les points marqués ⚠ modifient du code déjà livré ; leurs arbitrages (A1–A8) sont tranchés par le cahier des charges (voir plus bas).
 >
 > **Ordre fixé par le cahier (« Priorités après la semaine 4 ») : un domaine de bout en bout avant d'en ouvrir d'autres.**
 > - P1 — Domaine Documents (PDF) : dépôt de PDF, outils classiques (PyMuPDF, OCRmyPDF), un modèle local pour comprendre et
@@ -113,15 +112,15 @@ Mis à jour à chaque étape terminée et inclus dans chaque commit. Voir aussi 
 ### Nettoyage conseillé par le cahier (machine hôte, à faire par l'utilisateur)
 - [ ] Garder un seul modèle d'embedding (bge-m3) ; Qwen3-Embedding:0.6b et embeddinggemma supprimables si bge-m3 convient
 
-### À arbitrer avant la semaine 5 (modifient l'existant)
-- [ ] **A1 — Où vivent les domaines, et qui fait foi ?** Aujourd'hui `routing.yaml` fait foi pour les règles et les paniers (semaine 3). Les règles et les modèles par domaine « priment sur routing.yaml » et sont gérés dans une page : en base, en YAML (un fichier par domaine ?), ou les deux ? Impacte `routing_config.py`, `router.candidates`, le prompt du planificateur.
-- [ ] **A2 — « Données client : local uniquement » exclut-il aussi Claude ?** Décision actuelle (a) : « sensitive » interdit seulement OpenRouter, Claude reste autorisé (plan, relecture, reprise). Si un domaine interdit toute sortie de la machine, qui relit (relecture manuelle, ou relecture par un modèle local) ?
-- [ ] **A3 — L'outil devient-il un 4ᵉ panier ?** Impacte l'énumération `Basket`, l'ordre de repli par défaut, `routing.yaml`, la page Paniers, les statistiques, et le choix de file Celery (un outil GPU comme rembg doit-il passer par la file `gpu` ?).
-- [ ] **A4 — Format du plan et des résultats.** Ajouter les fichiers d'entrée / sortie au schéma du plan et passer le résultat des agents en JSON avec fichiers change `PLAN_SCHEMA`, le prompt exécutant et la lecture des résultats. Risque : les petits modèles locaux produisent un JSON peu fiable (prévoir un mode texte de repli ?).
-- [ ] **A5 — Installer des paquets Python depuis l'interface.** `pip install` à chaud dans un conteneur n'est ni reproductible ni sûr (dépendances non vérifiées, perdu au rebuild). Proposition : Claude suggère, l'utilisateur valide, le paquet est ajouté à `requirements-tools.txt` puis l'image est reconstruite.
-- [ ] **A6 — Client et domaine obligatoires ?** Les missions et l'API actuelles n'en ont pas. Proposition : champs facultatifs avec un domaine « Général » par défaut, pour ne rien casser.
-- [ ] **A8 — Authentification.** Touche toute l'API (permissions sur chaque vue), le WebSocket (contrôle de session et de propriétaire), la commande `run_mission` (jeton ou utilisateur), l'interface (page de connexion, CSRF) et tous les tests. Questions : propriétaire attribué aux missions existantes (premier administrateur ?) ; jeton DRF simple (`TokenAuthentication`) suffisant pour l'API et la ligne de commande ?
-- [ ] **A7 — Recherche dans la bibliothèque Ollama.** Ollama n'offre pas d'API publique de recherche dans sa bibliothèque (seule l'API Hugging Face est documentée pour cela). Accepter de ne chercher que sur Hugging Face (GGUF installables via `hf.co/...`) ?
+### Arbitrages A1–A8 — tranchés par le cahier des charges (relu le 2026-12-02 à la demande de l'utilisateur : « relis le cahier de charge et continue »)
+- [x] **A1** — Domaines **en base** (`Client`, `Domain` liés aux agents, aux modèles par panier avec ordre de préférence et aux règles ; page de gestion). Les règles du domaine priment sur `routing.yaml`, qui reste le réglage global par défaut. Domaines d'exemple versionnés dans `backend/config/domains/` (import comme les agents).
+- [x] **A2** — « Données client : local uniquement » = jamais OpenRouter ; Claude relit (le cahier, P1 : « relecture par Claude »). Décision (a) maintenue.
+- [x] **A3** — Exécutant de type **outil** (fonction Python déclarée), essayé avant le local : ordre outil → local → cloud → Claude.
+- [x] **A4** — Fichiers d'entrée / sortie dans le plan ; résultat d'agent en JSON avec fichiers ; **repli texte** si le JSON est invalide (petits modèles).
+- [x] **A5** — Reporté (« plus tard » : découverte). Proposition gardée : ajout à `requirements-tools.txt` + reconstruction de l'image.
+- [x] **A6** — Client et domaine sur chaque mission, avec valeurs par défaut (« default », « general ») pour ne rien casser.
+- [x] **A7** — Reporté (« plus tard »). Proposition gardée : recherche sur Hugging Face uniquement.
+- [x] **A8** — Authentification en P2 selon le cahier (sessions interface, jeton API et CLI, propriétaire des missions, admin pour paniers / domaines / réglages). Missions existantes attribuées au premier administrateur.
 
 ## Problèmes connus
 - Port 8080 occupé sur cette machine par `as_shoppy_frm_v2-nginx-1` : régler `WEB_PORT` dans `.env` (testé sur 8095).
