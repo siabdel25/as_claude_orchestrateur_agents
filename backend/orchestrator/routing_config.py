@@ -91,12 +91,16 @@ def validate(data):
                 priority = item.get("priority", 100)
                 if not isinstance(priority, int) or priority < 0:
                     raise ConfigError(f"{name} : priorité entière positive attendue")
+                num_ctx = item.get("num_ctx")
+                if num_ctx is not None and (not isinstance(num_ctx, int) or not 512 <= num_ctx <= 1_048_576):
+                    raise ConfigError(f"{name} : num_ctx doit être un entier entre 512 et 1048576")
                 clean_baskets[basket].append(
                     {
                         "name": name,
                         "cost_in": _number(item.get("cost_in", 0), f"{name}.cost_in"),
                         "cost_out": _number(item.get("cost_out", 0), f"{name}.cost_out"),
                         "priority": priority,
+                        "num_ctx": num_ctx,
                         "active": bool(item.get("active", True)),
                     }
                 )
@@ -115,7 +119,12 @@ def path():
     return settings.ROUTING_FILE
 
 
-def read():
+def read(sync=True):
+    """Configuration courante. Si le fichier a changé et `sync`, la base est alignée sur ses paniers.
+
+    `sync=False` sert à l'export depuis l'interface : la base vient d'être modifiée et fait foi ;
+    la resynchroniser depuis l'ancien fichier écraserait cette modification.
+    """
     p = path()
     mtime = os.path.getmtime(p)
     with _lock:
@@ -123,7 +132,7 @@ def read():
             with open(p, encoding="utf-8") as f:
                 config = validate(yaml.safe_load(f))
             _cache.update(path=p, mtime=mtime, config=config)
-            if config["baskets"] is not None:
+            if sync and config["baskets"] is not None:
                 sync_models(config["baskets"])
         return _cache["config"]
 
@@ -135,7 +144,8 @@ def sync_models(baskets):
         for basket, items in baskets.items():
             for item in items:
                 names.add(item["name"])
-                defaults = {k: item[k] for k in ("cost_in", "cost_out", "priority", "active")} | {"basket": basket}
+                defaults = {k: item[k] for k in ("cost_in", "cost_out", "priority", "active")}
+                defaults |= {"basket": basket, "context_length": item["num_ctx"]}
                 try:
                     with transaction.atomic():
                         AIModel.objects.update_or_create(name=item["name"], defaults=defaults)
@@ -147,28 +157,48 @@ def sync_models(baskets):
 
 # --- Écriture -----------------------------------------------------------
 
+def _flow(value):
+    return yaml.safe_dump(value, allow_unicode=True, default_flow_style=True, sort_keys=False, width=1000).strip()
+
+
+def _scalar(value):
+    """Scalaire YAML (avec guillemets si nécessaire), sans le marqueur de fin de document."""
+    return _flow([value])[1:-1]
+
+
 def _to_yaml(config):
-    data = {
-        "rules": dict(sorted(config["rules"].items())),
-        "default": config["default"],
-        "fallback": list(config["fallback"]),
-        "budget": {"default_mission_usd": float(config["budget"]["default_mission_usd"])},
-    }
+    """Sortie lisible et stable : une règle par ligne, un modèle par ligne (style du fichier d'origine)."""
+    lines = [HEADER.rstrip("\n"), "", "# Type de sous-tâche -> panier de départ", "rules:"]
+    rules = [f"  {_scalar(k)}: {v}" for k, v in sorted(config["rules"].items())]
+    lines = lines[:-1] + ["rules: {}"] if not rules else lines + rules
+    lines += [
+        f"default: {config['default']}",
+        "# Ordre de repli en cas d'échec",
+        f"fallback: {_flow(list(config['fallback']))}",
+        "",
+        "budget:",
+        f"  default_mission_usd: {float(config['budget']['default_mission_usd'])}",
+    ]
     if config.get("baskets") is not None:
-        data["baskets"] = {
-            b: [
-                {
+        lines += ["", "# Modèles de chaque panier. Priorité : plus petit = essayé en premier. num_ctx : contexte (local).",
+                  "baskets:"]
+        for b in BASKETS:
+            items = config["baskets"].get(b, [])
+            if not items:
+                lines.append(f"  {b}: []")
+                continue
+            lines.append(f"  {b}:")
+            for m in items:
+                entry = {
                     "name": m["name"],
                     "cost_in": float(m["cost_in"]),
                     "cost_out": float(m["cost_out"]),
                     "priority": int(m["priority"]),
+                    **({"num_ctx": int(m["num_ctx"])} if m.get("num_ctx") else {}),
                     "active": bool(m["active"]),
                 }
-                for m in config["baskets"].get(b, [])
-            ]
-            for b in BASKETS
-        }
-    return HEADER + yaml.safe_dump(data, allow_unicode=True, sort_keys=False, default_flow_style=None, width=120)
+                lines.append(f"    - {_flow(entry)}")
+    return "\n".join(lines) + "\n"
 
 
 def _write(config):
@@ -208,7 +238,10 @@ def models_as_baskets():
     out = {b: [] for b in BASKETS}
     for m in AIModel.objects.order_by("basket", "priority", "id"):
         out[m.basket].append(
-            {"name": m.name, "cost_in": m.cost_in, "cost_out": m.cost_out, "priority": m.priority, "active": m.active}
+            {
+                "name": m.name, "cost_in": m.cost_in, "cost_out": m.cost_out, "priority": m.priority,
+                "num_ctx": m.context_length, "active": m.active,
+            }
         )
     return out
 
@@ -216,7 +249,7 @@ def models_as_baskets():
 def export_models():
     """Après une modification des paniers dans l'interface : réécrit la section `baskets` depuis la base."""
     with _lock:
-        config = dict(read())
+        config = dict(read(sync=False))
         config["baskets"] = models_as_baskets()
         _write(validate(config))
 

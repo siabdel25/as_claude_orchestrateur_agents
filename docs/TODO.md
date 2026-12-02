@@ -23,7 +23,7 @@ Mis à jour à chaque étape terminée et inclus dans chaque commit. Voir aussi 
 - [x] Robustesse : clé Anthropic absente, erreurs inattendues, tâche Celery redistribuée
 - [x] Testé dans le navigateur avec Ollama réel
 
-## Semaine 3 — Routage, coûts, journal (en cours)
+## Semaine 3 — Routage, coûts, journal
 - [x] `backend/config/routing.yaml` source de vérité : règles, repli, budget par défaut, paniers (synchro fichier ↔ base)
 - [x] Journal des appels `CallLog` (prompt, réponse, jetons, coût, durée, verdict), secrets masqués
 - [x] Dépenses calculées depuis le journal ; budget bloquant avant chaque appel payant
@@ -32,10 +32,12 @@ Mis à jour à chaque étape terminée et inclus dans chaque commit. Voir aussi 
 - [x] Docker : `backend/config/` monté en lecture-écriture (uid 1000 côté hôte et conteneur)
 - [x] Interface : vue Réglages (règles, repli, budget par défaut, état des clés)
 - [x] Interface : vue Journal (filtres, détail, pagination, export CSV/JSONL)
-- [ ] Interface : statistiques par modèle sur le tableau de bord (`/api/stats/`, 24 h / 30 jours)
-- [ ] Interface : vue mission — budget modifiable, bouton « Relancer » par sous-tâche et « Relancer les échecs », lien vers le journal de la mission
-- [ ] Tests Vitest des nouvelles vues
-- [ ] Vérification dans le navigateur (Docker), README, commit de fin de semaine 3
+- [x] Interface : statistiques par modèle sur le tableau de bord (`/api/stats/`, 24 h / 30 jours)
+- [x] Interface : vue mission — budget modifiable, bouton « Relancer » par sous-tâche et « Relancer les échecs », lien vers le journal de la mission
+- [x] Tests Vitest des nouvelles vues (19 Vitest)
+- [x] Contexte Ollama par modèle (`num_ctx` dans routing.yaml, mesuré sur la RTX 3060 : qwen3.5:9b 64k, qwen2.5-coder:14b 16k) ; API native Ollama, réflexion coupée (`OLLAMA_THINK=false`)
+- [x] Vérification dans le navigateur (Docker) : budget, relance, journal, export, réglages, paniers → routing.yaml
+- [x] README, commit de fin de semaine 3
 
 ## Semaine 4 — Extensions
 - [ ] ComfyUI (image, vidéo, musique) dans la file `gpu`, déchargement d'Ollama avant chaque job (`keep_alive: 0`)
@@ -98,10 +100,11 @@ Mis à jour à chaque étape terminée et inclus dans chaque commit. Voir aussi 
 - Aucun appel réel à Claude ni à OpenRouter testé (pas de clés) ; tout est simulé dans les tests.
 - `run` lance toutes les sous-tâches sans attendre leurs dépendances (prévu semaine 4) ; la ligne de commande respecte l'ordre.
 - Le budget est vérifié avant chaque appel : un seul appel peut le dépasser légèrement.
-- `qwen3.5:9b` produit beaucoup de jetons de réflexion (lent, mais gratuit).
 - VRAM affichée : modèles Ollama seulement (ComfyUI en semaine 4).
 - Admin Django sans styles en production (fichiers statiques non servis).
 - Statut « rejetée » prévu (F5) mais pas encore réglable à la main.
 - `CLAUDE.md` (et la demande du 2026-12-02) citent `docs/cahier-des-charges.md`, mais le fichier s'appelle `docs/Cahier des charges — Orchestrateur multi-agents Claude.md` (renommer l'un ou l'autre).
-- La réécriture de `routing.yaml` par l'interface remplace les commentaires du fichier par un en-tête standard.
+- La réécriture de `routing.yaml` par l'interface remplace les commentaires du fichier par des commentaires standard.
+- Ollama peut garder plusieurs modèles chargés (keep_alive 5 min) ; il libère lui-même la VRAM quand un modèle plus gros arrive, au prix d'un rechargement. À encadrer en semaine 4 avec ComfyUI (`keep_alive: 0`).
+- Contexte au-delà des valeurs mesurées : Ollama déborde sur le CPU (beaucoup plus lent) sans erreur ; mesurer chaque nouveau modèle (README).
 - Modèle retiré de `routing.yaml` : désactivé en base, jamais supprimé (historique du journal conservé).

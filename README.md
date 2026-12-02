@@ -70,11 +70,43 @@ cd frontend && npm install && npm run dev               # http://localhost:5173
 cd frontend && npm test                                 # tests Vitest
 ```
 
-## Routage
+## Routage, paniers et budget
 
-`backend/routing.yaml` (monté dans les conteneurs, relu à chaud) : type de sous-tâche → panier de départ,
-panier par défaut, ordre de repli `local → cloud → claude`. Une sous-tâche `sensitive` ne passe jamais par
-le panier cloud (OpenRouter). Claude relit chaque résultat : au plus deux corrections, puis il reprend la tâche.
+`backend/config/routing.yaml` est la source de vérité (dossier monté dans les conteneurs, relu à chaud) :
+
+- `rules` : type de sous-tâche → panier de départ ; `default` ; `fallback` : ordre de repli `local → cloud → claude` ;
+- `budget.default_mission_usd` : budget plafond proposé pour une nouvelle mission ;
+- `baskets` : modèles de chaque panier (coûts $/M jetons, priorité, `num_ctx` pour les modèles locaux, actif).
+
+Le fichier se modifie à la main ou depuis l'interface (Réglages, Paniers), qui le réécrit de façon atomique ; un
+fichier modifié à la main resynchronise la base. Une sous-tâche `sensitive` ne passe jamais par le panier cloud.
+Claude relit chaque résultat : au plus deux corrections, puis il reprend la tâche.
+
+Budget : vérifié avant chaque appel payant (cloud, Claude) ; le local continue de tourner. Une sous-tâche bloquée
+(`budget_blocked`) se relance depuis la vue mission après avoir augmenté le budget.
+
+## Modèles locaux (Ollama)
+
+Le panier local passe par l'API native d'Ollama (`/api/chat`) pour régler le contexte par modèle et couper la
+réflexion des modèles qui « pensent » (`OLLAMA_THINK=false`), sinon elle peut remplir tout le contexte avant la réponse.
+
+Contexte mesuré sur la RTX 3060 (12 Go) — au-delà, Ollama déborde sur le CPU et devient beaucoup plus lent :
+
+| Modèle | Contexte retenu | VRAM |
+| --- | --- | --- |
+| `qwen3.5:9b` | 65 536 | 6,4 Go |
+| `qwen2.5-coder:14b` | 16 384 | 9,7 Go (24k : 1,1 Go sur CPU ; 32k max : 2,1 Go sur CPU) |
+| autre modèle | `OLLAMA_NUM_CTX` (16 384) | — |
+
+Pour mesurer un nouveau modèle : `curl localhost:11434/api/generate -d '{"model":"…","prompt":"ok","stream":false,"options":{"num_ctx":32768}}'`
+puis `curl localhost:11434/api/ps` (comparer `size` et `size_vram`).
+
+## Journal et coûts
+
+Chaque appel (plan, exécution, relecture, reprise) est enregistré avec prompt, réponse, jetons, coût, durée et
+verdict de relecture ; les clés API y sont masquées. Les dépenses affichées sont calculées depuis ce journal.
+Vue Journal : filtres, détail, export CSV / JSONL. Tableau de bord : performance par modèle (24 h / 30 jours),
+dont le taux de correction demandé par Claude, pour ajuster le routage.
 
 ## Interface
 
@@ -97,3 +129,10 @@ le panier cloud (OpenRouter). Claude relit chaque résultat : au plus deux corre
 | GET/POST/PATCH/DELETE | `/api/models/` | gérer les paniers de modèles |
 | GET | `/api/dashboard/` | compteurs, missions actives, dépenses du jour, état du GPU |
 | WS | `/ws/missions/{id}/` | flux en direct : événements `subtask` et `mission` |
+| PATCH | `/api/missions/{id}/` | modifier le budget |
+| POST | `/api/missions/{id}/retry_failed/` | relancer les sous-tâches en échec ou bloquées |
+| POST | `/api/subtasks/{id}/retry/` | relancer une sous-tâche (reprise à la relecture si un résultat existe) |
+| GET/PUT | `/api/routing/` | règles, repli, budget par défaut, état des clés (présence seulement) |
+| GET | `/api/calls/` · `/api/calls/{id}/` | journal des appels (filtres `mission`, `role`, `basket`, `ok`, `q`) |
+| GET | `/api/calls/export/?fmt=csv\|jsonl` | export du journal filtré |
+| GET | `/api/stats/` | indicateurs 24 h / 30 j par panier, rôle et modèle |

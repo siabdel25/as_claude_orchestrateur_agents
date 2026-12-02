@@ -17,8 +17,19 @@
       <div class="text-end">
         <StatusBadge :status="mission.status" kind="mission" class="fs-6" />
         <div class="small text-secondary mt-1">
-          {{ usd(mission.spent_usd) }} / {{ usd(mission.budget_usd, 2) }}
-          <span class="d-block">dont Claude {{ usd(mission.claude_cost) }}</span>
+          {{ usd(mission.spent_usd) }} /
+          <template v-if="!editingBudget">
+            {{ usd(mission.budget_usd, 2) }}
+            <button class="btn btn-link btn-sm p-0 align-baseline" title="Modifier le budget" @click="startBudget">modifier</button>
+          </template>
+          <form v-else class="d-inline-flex gap-1 align-items-center" @submit.prevent="saveBudget">
+            <input v-model="budgetDraft" type="number" min="0.01" step="0.01" class="form-control form-control-sm" style="width: 6rem"
+                   aria-label="Budget en dollars" />
+            <button class="btn btn-sm btn-primary py-0">OK</button>
+            <button type="button" class="btn btn-sm btn-link py-0" @click="editingBudget = false">Annuler</button>
+          </form>
+          <span class="d-block">dont Claude (plan, relectures) {{ usd(mission.claude_cost) }}</span>
+          <router-link :to="`/journal?mission=${mission.id}`" class="d-block">Journal de la mission</router-link>
         </div>
       </div>
     </div>
@@ -61,10 +72,17 @@
       <div v-if="mission.status === 'failed' && !mission.subtasks.length" class="mb-3">
         <button class="btn btn-outline-primary btn-sm" :disabled="busy" @click="replan">Redemander un plan</button>
       </div>
+      <div v-if="retryableCount" class="alert alert-light border d-flex flex-wrap align-items-center gap-2 py-2">
+        <span class="me-auto small">
+          {{ retryableCount }} sous-tâche(s) en échec ou bloquée(s)<span v-if="blockedCount"> dont {{ blockedCount }} par le budget
+          — augmentez-le avant de relancer</span>.
+        </span>
+        <button class="btn btn-sm btn-primary" :disabled="busy" @click="retryAll">Relancer les échecs</button>
+      </div>
       <div class="kanban">
         <section v-for="col in COLUMNS" :key="col.key" class="kanban-col">
           <h2>{{ col.label }} <span class="text-body-tertiary">{{ columns[col.key].length }}</span></h2>
-          <SubTaskCard v-for="st in columns[col.key]" :key="st.id" :st="st" />
+          <SubTaskCard v-for="st in columns[col.key]" :key="st.id" :st="st" @retried="load" />
         </section>
       </div>
     </template>
@@ -89,6 +107,11 @@ const actionError = ref("");
 let socket = null;
 
 const columns = computed(() => groupByColumn(mission.value?.subtasks));
+const RETRYABLE = ["failed", "budget_blocked", "rejected"];
+const retryableCount = computed(() => (mission.value?.subtasks || []).filter((s) => RETRYABLE.includes(s.status)).length);
+const blockedCount = computed(() => (mission.value?.subtasks || []).filter((s) => s.status === "budget_blocked").length);
+const editingBudget = ref(false);
+const budgetDraft = ref("");
 const budgetPct = computed(() => {
   const m = mission.value;
   if (!m || !Number(m.budget_usd)) return 0;
@@ -122,6 +145,23 @@ async function action(fn) {
   }
 }
 const run = () => action(api.runMission);
+const retryAll = () => action(api.retryFailed);
+
+function startBudget() {
+  budgetDraft.value = mission.value.budget_usd;
+  editingBudget.value = true;
+}
+
+async function saveBudget() {
+  actionError.value = "";
+  try {
+    await api.updateMission(props.id, { budget_usd: budgetDraft.value });
+    editingBudget.value = false;
+    await load();
+  } catch (e) {
+    actionError.value = errorMessage(e);
+  }
+}
 const replan = () => action(api.replanMission);
 
 onMounted(async () => {

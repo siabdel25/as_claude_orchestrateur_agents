@@ -47,7 +47,10 @@ def logged_call(*, mission_id, role, model, system, prompt, subtask_id=None, jso
         reviewed_model_name=reviewed_model_name,
     )
     try:
-        res = connectors.call(model.basket, model.name, system, prompt, json_schema=json_schema, effort=effort)
+        res = connectors.call(
+            model.basket, model.name, system, prompt,
+            json_schema=json_schema, effort=effort, num_ctx=model.context_length,
+        )
     except connectors.ConnectorError as e:
         entry.ok = False
         entry.error = redact(str(e))

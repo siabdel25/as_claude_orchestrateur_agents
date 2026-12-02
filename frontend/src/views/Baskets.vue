@@ -4,6 +4,7 @@
       <h1 class="h5 mb-0">Paniers de modèles</h1>
       <span class="small text-secondary">
         Le routeur prend le premier modèle actif du panier (priorité la plus basse), puis remonte local → cloud → Claude en cas d'échec.
+        Modifications enregistrées dans <code>config/routing.yaml</code>.
       </span>
     </div>
     <div v-if="error" class="alert alert-danger py-2">{{ error }}</div>
@@ -26,15 +27,20 @@
               <div class="row g-1 small">
                 <div class="col-4">
                   <label class="form-label mb-0 text-secondary">Entrée $/M</label>
-                  <input v-model="m.cost_in" type="number" min="0" step="0.01" class="form-control form-control-sm" @change="save(m)" />
+                  <input v-model="m.cost_in" type="number" min="0" step="0.0001" class="form-control form-control-sm" @change="save(m)" />
                 </div>
                 <div class="col-4">
                   <label class="form-label mb-0 text-secondary">Sortie $/M</label>
-                  <input v-model="m.cost_out" type="number" min="0" step="0.01" class="form-control form-control-sm" @change="save(m)" />
+                  <input v-model="m.cost_out" type="number" min="0" step="0.0001" class="form-control form-control-sm" @change="save(m)" />
                 </div>
                 <div class="col-4">
                   <label class="form-label mb-0 text-secondary">Priorité</label>
                   <input v-model.number="m.priority" type="number" min="0" class="form-control form-control-sm" @change="save(m)" />
+                </div>
+                <div v-if="b.key === 'local'" class="col-12">
+                  <label class="form-label mb-0 text-secondary" :for="`ctx-${m.id}`">Contexte (jetons)</label>
+                  <input :id="`ctx-${m.id}`" v-model.number="m.context_length" type="number" min="512" step="512"
+                         class="form-control form-control-sm" placeholder="défaut serveur (16384)" @change="save(m)" />
                 </div>
               </div>
             </div>
@@ -72,6 +78,7 @@ async function load() {
 
 async function save(m) {
   error.value = "";
+  if (m.context_length === "") m.context_length = null;
   try {
     Object.assign(m, (await api.saveModel(m)).data);
   } catch (e) {

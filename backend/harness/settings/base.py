@@ -102,6 +102,13 @@ ROUTING_FILE = env("ROUTING_FILE", default=str(BASE_DIR / "config" / "routing.ya
 ARTIFACTS_DIR = env("ARTIFACTS_DIR", default=str(BASE_DIR / "artifacts"))
 
 OLLAMA_URL = env("OLLAMA_URL", default="http://localhost:11434/v1")
+# Contexte par défaut des modèles locaux (jetons) ; chaque modèle peut avoir le sien (num_ctx dans routing.yaml).
+# Mesuré sur RTX 3060 12 Go : 16k tient entièrement en VRAM jusqu'aux modèles 14B en Q4.
+OLLAMA_NUM_CTX = env.int("OLLAMA_NUM_CTX", default=16384)
+# Réflexion des modèles locaux qui « pensent » (Qwen 3.5…) : coupée par défaut, sinon elle peut remplir
+# tout le contexte avant la réponse. true / false ; vide = comportement du modèle.
+_think = env("OLLAMA_THINK", default="false").strip().lower()
+OLLAMA_THINK = None if _think == "" else _think in ("1", "true", "yes", "oui")
 OPENROUTER_URL = env("OPENROUTER_URL", default="https://openrouter.ai/api/v1")
 OPENROUTER_API_KEY = env("OPENROUTER_API_KEY", default="")
 # ANTHROPIC_API_KEY est lu directement par le SDK anthropic.

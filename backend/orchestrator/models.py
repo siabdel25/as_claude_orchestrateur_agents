@@ -17,6 +17,9 @@ class AIModel(models.Model):
     cost_in = models.DecimalField(max_digits=10, decimal_places=4, default=Decimal("0"))
     cost_out = models.DecimalField(max_digits=10, decimal_places=4, default=Decimal("0"))
     priority = models.PositiveIntegerField(default=100, help_text="Plus petit = choisi en premier dans le panier")
+    context_length = models.PositiveIntegerField(
+        null=True, blank=True, help_text="Modèles locaux : taille du contexte (num_ctx). Vide = OLLAMA_NUM_CTX."
+    )
     active = models.BooleanField(default=True)
 
     class Meta:

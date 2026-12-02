@@ -68,7 +68,7 @@
             <div class="col-md-4">
               <label class="form-label small" for="default-budget">Budget plafond par défaut d'une mission</label>
               <div class="input-group input-group-sm">
-                <input id="default-budget" v-model="defaultBudget" type="number" min="0.01" step="0.5" class="form-control" />
+                <input id="default-budget" v-model="defaultBudget" type="number" min="0.01" step="0.01" class="form-control" />
                 <span class="input-group-text">$</span>
               </div>
               <div class="form-text">Modifiable mission par mission.</div>

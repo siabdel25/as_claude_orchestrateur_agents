@@ -6,22 +6,18 @@ from django.conf import settings
 from django.db.models import Count, Sum
 from django.utils import timezone
 
+from .connectors.ollama import base_url as ollama_base_url
 from .costs import mission_spent, money
 from .models import Basket, CallLog, Mission, MissionStatus
 
 ACTIVE = [MissionStatus.PLANNING, MissionStatus.PLANNED, MissionStatus.RUNNING]
 
 
-def ollama_base():
-    url = settings.OLLAMA_URL.rstrip("/")
-    return url[:-3] if url.endswith("/v1") else url
-
-
 def gpu_state():
     """Modèles chargés par Ollama et VRAM occupée (via /api/ps). Le cahier prévoit ComfyUI en semaine 4."""
     state = {"vram_total_mb": settings.GPU_VRAM_MB, "vram_used_mb": 0, "loaded": [], "ollama": "ok"}
     try:
-        r = httpx.get(f"{ollama_base()}/api/ps", timeout=2.0)
+        r = httpx.get(f"{ollama_base_url()}/api/ps", timeout=2.0)
         r.raise_for_status()
         models = r.json().get("models") or []
     except (httpx.HTTPError, ValueError):

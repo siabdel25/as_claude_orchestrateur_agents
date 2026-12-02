@@ -1,36 +1,30 @@
 # HANDOFF — Harness
 
-_Dernière mise à jour : 2026-12-02, en cours de semaine 3 ; cahier des charges enrichi (semaine 5 ajoutée)._
+_Dernière mise à jour : 2026-12-02, fin de semaine 3._
 
 ## Où on en est
 
-- Semaines 1 et 2 terminées et commitées (`f84bb46`, `5c22f66`).
-- **Semaine 3 en cours** : le backend est terminé et testé (126 pytest). Côté interface, les vues Réglages et Journal
-  sont écrites ; il reste les statistiques sur le tableau de bord et les actions de la vue mission (voir `docs/TODO.md`).
-- Ce commit est un point d'étape de la semaine 3, pas sa fin : la vérification navigateur et le commit de fin de semaine restent à faire.
-- **Cahier des charges enrichi** (section 3 : domaines métier, entrées / sorties de fichiers, découverte et installation
-  des modèles locaux, outils classiques). Les ajouts sont rangés dans `docs/TODO.md`, lot « Semaine 5 », après la semaine 4.
-  **Sept points (A1 à A7) modifient du code déjà livré ou posent un choix de conception : ils attendent l'arbitrage
-  de l'utilisateur. Ne pas toucher au code qu'ils concernent avant sa réponse.**
+- Semaines 1, 2 et 3 terminées et commitées (dernier commit : « Semaine 3 »). Tests : 135 pytest, 20 Vitest.
+- Semaine 3 vérifiée dans le navigateur sous Docker (port 8095 sur cette machine) : budget bloquant puis relevé,
+  relance (reprise à la relecture), journal et export, réglages et paniers réécrivant `backend/config/routing.yaml`.
+- Contexte Ollama réglé par modèle après mesure sur la RTX 3060 (demande de l'utilisateur) : voir README.
+- **Cahier enrichi (semaine 5)** : sept points A1–A7 attendent l'arbitrage de l'utilisateur (`docs/TODO.md`).
+  Ne pas toucher au code qu'ils concernent avant sa réponse.
 
 ## Prochaine étape précise
 
-1. `frontend/src/views/Dashboard.vue` : ajouter une carte « Performance des modèles » qui lit `api.stats()`
-   (bascule 24 h / 30 j ; colonnes : modèle, panier, appels, taux d'échec, durée moyenne, coût, relectures, taux de correction).
-2. `frontend/src/views/MissionView.vue` + `components/SubTaskCard.vue` :
-   - budget modifiable (`api.updateMission(id, { budget_usd })`) ;
-   - bouton « Relancer » sur une sous-tâche `failed` / `budget_blocked` / `rejected` (`api.retrySubtask`) ;
-   - bouton « Relancer les échecs » quand il y en a (`api.retryFailed`) ;
-   - lien « Journal de la mission » vers `/journal?mission=<id>`.
-3. Tests Vitest (`frontend/src/__tests__/`) pour Settings (enregistrement, doublon de type) et Journal (filtres → paramètres, export).
-4. `cp .env.example .env` (WEB_PORT=8095 sur cette machine), `docker compose up -d --build`, vérifier dans le navigateur :
-   Réglages → enregistrer → `backend/config/routing.yaml` réécrit ; Paniers → modifier → fichier réécrit ;
-   Journal → filtres, détail, export ; mission → relance. Puis `docker compose down`, supprimer `.env`.
-5. README (section semaine 3), TODO, HANDOFF, commit « Semaine 3 », résumé à l'utilisateur, attendre son « go ».
+Attendre le « go » de l'utilisateur pour la semaine 4 (et ses réponses sur A1–A7, qui influencent la semaine 4) :
 
-En parallèle : obtenir les réponses de l'utilisateur sur A1–A7 (`docs/TODO.md`, « À arbitrer avant la semaine 5 »).
-La semaine 3 n'est pas concernée par ces arbitrages ; la semaine 4 l'est en partie (la bibliothèque d'agents devra se
-rattacher aux domaines, et l'exécution parallèle devra relier les fichiers d'entrée / sortie si A4 est accepté).
+1. **Bibliothèque d'agents** : modèle `Agent` (slug, description, prompt système, `kinds`, modèle par défaut),
+   commande `import_agents` (format `.claude/agents/*.md`), vue Agents ; `execute_subtask` utilise le prompt système
+   de l'agent dont `kinds` contient `st.kind` ; le planificateur reçoit la liste des agents.
+   Si A1 est tranché « domaines en base », prévoir dès maintenant le rattachement agent ↔ domaine.
+2. **Exécution parallèle** : `ref` et `depends_on` existent déjà sur `SubTask` ; ajouter `launch_ready(mission)`
+   (au lancement et après chaque sous-tâche validée), ne dispatcher que les sous-tâches dont les dépendances sont `done`,
+   transmettre les résultats des dépendances dans le prompt ; assemblage final par Claude (`CallRole.ASSEMBLE`).
+3. **ComfyUI** : service Docker (image à vérifier), `connectors/comfy.py` (`comfy:` → workflow JSON, fichiers dans
+   `artifacts/`), file `gpu`, décharger Ollama (`keep_alive: 0`) avant chaque job ComfyUI ; VRAM ComfyUI au tableau de bord.
+4. Tests, vérification navigateur, README, TODO, HANDOFF, commit « Semaine 4 ».
 
 ## Décisions et raisons
 
@@ -49,6 +43,12 @@ rattacher aux domaines, et l'exécution parallèle devra relier les fichiers d'e
   relance possible après hausse du budget (reprise à la relecture si un résultat existe).
 - **Montants renvoyés par l'API** formatés à 6 décimales (`costs.money`) pour être identiques sous SQLite et PostgreSQL.
 - **Clés API** : jamais affichées ; `/api/routing/` n'indique que leur présence. `calllog.redact` masque toute valeur de clé dans le journal.
+- **Ollama via son API native** (`connectors/ollama.py`, `/api/chat`) et non l'endpoint OpenAI-compatible : seul moyen
+  de régler `num_ctx` par appel et `think: false`. Sans cela, `qwen3.5:9b` réfléchissait jusqu'à remplir les 4096 jetons
+  de contexte par défaut et renvoyait une réponse vide (94 s) ; après : 7 jetons, < 1 s une fois chargé.
+- **Contexte par modèle** (`num_ctx` dans routing.yaml ↔ `AIModel.context_length`), mesuré : qwen3.5:9b 64k (6,4 Go),
+  qwen2.5-coder:14b 16k (9,7 Go ; déborde sur CPU dès 24k), défaut `OLLAMA_NUM_CTX=16384`. Une valeur globale 32k/64k
+  aurait fait déborder le 14b sur le CPU.
 - **Pas de sous-agents** jusqu'ici : les tâches restaient séquentielles et le coût de relance de contexte dépassait le gain.
 
 ## Pièges rencontrés (à ne pas réintroduire)
@@ -58,6 +58,11 @@ rattacher aux domaines, et l'exécution parallèle devra relier les fichiers d'e
 - Sans clé, le SDK anthropic lève `TypeError` (pas une `AnthropicError`) → converti en `ConnectorError` dans `connectors/claude.py`.
 - `acks_late` : une tâche redistribuée après l'arrêt d'un worker doit pouvoir reprendre une sous-tâche restée `running`
   (`delivery_info["redelivered"]` dans `tasks.run_subtask`).
+- `routing_config.export_models()` (modification depuis l'interface) doit lire le fichier **sans** resynchroniser la base
+  (`read(sync=False)`) : sinon, dans un processus fraîchement démarré, l'ancien fichier écrasait la modification qui venait
+  d'être enregistrée (bug trouvé en navigateur, test `test_ui_edit_survives_fresh_process`).
+- Champs `<input type="number">` : `step` doit être compatible avec `min` (min 0.01 + step 0.5 rendait 1 $ et 2 $ invalides ;
+  coûts à 4 décimales → step 0.0001 ; contexte → min 512 step 512). Test Vitest « champs de budget ».
 - Les tests ont chacun leur copie de `routing.yaml` (fixture autouse `routing_file` dans `tests/conftest.py`) : ne jamais faire
   écrire un test dans `backend/config/routing.yaml`.
 

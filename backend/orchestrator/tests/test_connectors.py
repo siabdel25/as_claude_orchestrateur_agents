@@ -69,39 +69,86 @@ def test_claude_api_error_wrapped(fake_anthropic):
         connectors.call("claude", "claude-opus-5-5", "", "q")
 
 
-def openai_response(content, usage=True):
+def openai_response(content, usage=True, finish_reason="stop"):
     return SimpleNamespace(
-        choices=[SimpleNamespace(message=SimpleNamespace(content=content))],
+        choices=[SimpleNamespace(message=SimpleNamespace(content=content), finish_reason=finish_reason)],
         usage=SimpleNamespace(prompt_tokens=5, completion_tokens=7) if usage else None,
         model="qwen3.5:9b",
     )
 
 
-def test_ollama_call_strips_thinking(fake_openai):
-    fake_openai.chat.completions.create.return_value = openai_response("<think>hmm</think>\nRésultat")
-    res = connectors.call("local", "qwen3.5:9b", "sys", "q")
-    assert res.text == "Résultat" and res.tokens_in == 5
-    msgs = fake_openai.chat.completions.create.call_args.kwargs["messages"]
-    assert msgs == [{"role": "system", "content": "sys"}, {"role": "user", "content": "q"}]
+def ollama_reply(content="Résultat", status=200, **extra):
+    body = {"message": {"role": "assistant", "content": content}, "done_reason": "stop",
+            "prompt_eval_count": 5, "eval_count": 7} | extra
+    return httpx.Response(status, json=body, request=httpx.Request("POST", "http://x/api/chat"))
 
 
-def test_openai_compat_without_usage(fake_openai):
-    fake_openai.chat.completions.create.return_value = openai_response("ok", usage=False)
-    assert connectors.call("cloud", "z-ai/glm-5.3", "", "q").tokens_out == 0
+@pytest.fixture
+def fake_ollama(mocker):
+    return mocker.patch("orchestrator.connectors.ollama.httpx.post", return_value=ollama_reply())
 
 
-def test_openai_compat_empty_answer(fake_openai):
-    fake_openai.chat.completions.create.return_value = openai_response("<think>…</think>")
+def test_ollama_native_call(fake_ollama, settings):
+    settings.OLLAMA_URL = "http://host.docker.internal:11434/v1"
+    fake_ollama.return_value = ollama_reply("<think>hmm</think>\nRésultat")
+    res = connectors.call("local", "qwen3.5:9b", "sys", "q", num_ctx=65536)
+    assert (res.text, res.tokens_in, res.tokens_out) == ("Résultat", 5, 7)
+    url, kw = fake_ollama.call_args.args[0], fake_ollama.call_args.kwargs
+    assert url == "http://host.docker.internal:11434/api/chat"
+    assert kw["json"]["options"] == {"num_ctx": 65536}
+    assert kw["json"]["think"] is False and kw["json"]["stream"] is False
+    assert kw["json"]["messages"] == [{"role": "system", "content": "sys"}, {"role": "user", "content": "q"}]
+
+
+def test_ollama_default_context_and_think_setting(fake_ollama, settings):
+    settings.OLLAMA_NUM_CTX = 16384
+    settings.OLLAMA_THINK = None
+    connectors.call("local", "qwen2.5-coder:14b", "", "q")
+    payload = fake_ollama.call_args.kwargs["json"]
+    assert payload["options"] == {"num_ctx": 16384} and "think" not in payload and len(payload["messages"]) == 1
+
+
+def test_ollama_truncated(fake_ollama):
+    fake_ollama.return_value = ollama_reply("", done_reason="length")
+    with pytest.raises(ConnectorError, match="tronquée.*num_ctx=16384"):
+        connectors.call("local", "qwen3.5:9b", "", "q")
+
+
+def test_ollama_empty_answer(fake_ollama):
+    fake_ollama.return_value = ollama_reply("<think>…</think>")
     with pytest.raises(ConnectorError, match="vide"):
         connectors.call("local", "qwen3.5:9b", "", "q")
 
 
-def test_openai_compat_connection_error(fake_openai):
-    fake_openai.chat.completions.create.side_effect = openai.APIConnectionError(
-        request=httpx.Request("POST", "http://host.docker.internal:11434/v1/chat/completions")
-    )
+def test_ollama_http_error(fake_ollama):
+    fake_ollama.return_value = ollama_reply(status=404, error='model "x" not found')
+    with pytest.raises(ConnectorError, match="404.*not found"):
+        connectors.call("local", "x", "", "q")
+
+
+def test_ollama_unreachable(fake_ollama):
+    fake_ollama.side_effect = httpx.ConnectError("refused")
     with pytest.raises(ConnectorError, match="injoignable"):
         connectors.call("local", "qwen3.5:9b", "", "q")
+
+
+def test_openrouter_without_usage(fake_openai):
+    fake_openai.chat.completions.create.return_value = openai_response("ok", usage=False)
+    assert connectors.call("cloud", "z-ai/glm-5.3", "", "q").tokens_out == 0
+
+
+def test_openrouter_truncated(fake_openai):
+    fake_openai.chat.completions.create.return_value = openai_response("début…", finish_reason="length")
+    with pytest.raises(ConnectorError, match="tronquée"):
+        connectors.call("cloud", "z-ai/glm-5.3", "", "q")
+
+
+def test_openrouter_connection_error(fake_openai):
+    fake_openai.chat.completions.create.side_effect = openai.APIConnectionError(
+        request=httpx.Request("POST", "https://openrouter.ai/api/v1/chat/completions")
+    )
+    with pytest.raises(ConnectorError, match="injoignable"):
+        connectors.call("cloud", "z-ai/glm-5.3", "", "q")
 
 
 def test_openrouter_requires_key(settings):

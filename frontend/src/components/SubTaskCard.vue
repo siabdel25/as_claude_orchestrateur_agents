@@ -54,10 +54,16 @@
           <strong>Claude :</strong> {{ st.feedback }}
         </div>
         <div v-if="st.error" class="alert alert-danger py-1 px-2 small mb-1 result-pre">{{ st.error }}</div>
-        <template v-if="st.result">
-          <button class="btn btn-link btn-sm p-0" @click="open = !open">{{ open ? "Masquer" : "Voir" }} le résultat</button>
-          <pre v-if="open" class="result-pre mt-1 mb-0">{{ st.result }}</pre>
-        </template>
+        <div class="d-flex align-items-center gap-3">
+          <button v-if="st.result" class="btn btn-link btn-sm p-0" @click="open = !open">
+            {{ open ? "Masquer" : "Voir" }} le résultat
+          </button>
+          <button v-if="retryable" class="btn btn-sm btn-outline-primary py-0 ms-auto" :disabled="retrying" @click="retry">
+            {{ st.result && st.basket !== "claude" ? "Relancer la relecture" : "Relancer" }}
+          </button>
+        </div>
+        <pre v-if="open && st.result" class="result-pre mt-1 mb-0">{{ st.result }}</pre>
+        <div v-if="error" class="text-danger small mt-1">{{ error }}</div>
       </template>
     </div>
   </div>
@@ -75,12 +81,28 @@ const props = defineProps({
   models: { type: Array, default: () => [] },
   editable: Boolean,
 });
-const emit = defineEmits(["updated"]);
+const emit = defineEmits(["updated", "retried"]);
+const RETRYABLE = ["failed", "budget_blocked", "rejected"];
 
 const FIELDS = ["kind", "instruction", "acceptance", "sensitive", "model"];
 const draft = reactive({});
 const error = ref("");
 const open = ref(false);
+const retrying = ref(false);
+const retryable = computed(() => RETRYABLE.includes(props.st.status));
+
+async function retry() {
+  retrying.value = true;
+  error.value = "";
+  try {
+    await api.retrySubtask(props.st.id);
+    emit("retried", props.st.id);
+  } catch (e) {
+    error.value = errorMessage(e);
+  } finally {
+    retrying.value = false;
+  }
+}
 
 function resetDraft() {
   for (const f of FIELDS) draft[f] = props.st[f];

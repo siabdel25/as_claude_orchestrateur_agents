@@ -14,7 +14,7 @@
             <div class="d-flex flex-wrap align-items-center gap-2">
               <label class="small text-secondary" for="budget">Budget plafond</label>
               <div class="input-group input-group-sm" style="width: 9rem">
-                <input id="budget" v-model.number="budget" type="number" min="0.1" step="0.5" class="form-control" />
+                <input id="budget" v-model.number="budget" type="number" min="0.01" step="0.01" class="form-control" />
                 <span class="input-group-text">$</span>
               </div>
               <button class="btn btn-primary ms-auto" :disabled="!prompt.trim() || creating">
@@ -26,6 +26,8 @@
           </form>
         </div>
       </div>
+
+      <ModelStats ref="statsCard" class="mb-4" />
 
       <h2 class="h6 text-secondary text-uppercase mb-2">Missions</h2>
       <div v-if="!missions.length" class="text-secondary small">Aucune mission pour l'instant.</div>
@@ -105,6 +107,7 @@ import { useRouter } from "vue-router";
 import api, { errorMessage } from "../api";
 import { BASKETS, shortDate, usd } from "../format";
 import BasketTag from "../components/BasketTag.vue";
+import ModelStats from "../components/ModelStats.vue";
 import StatusBadge from "../components/StatusBadge.vue";
 
 const router = useRouter();
@@ -116,6 +119,7 @@ const missions = ref([]);
 const gpu = ref(null);
 const spent = ref({});
 const active = ref([]);
+const statsCard = ref(null);
 let timer;
 
 const vramPct = computed(() =>
@@ -129,6 +133,7 @@ async function refresh() {
     gpu.value = d.data.gpu;
     spent.value = d.data.spent_today;
     active.value = d.data.active;
+    statsCard.value?.load();
   } catch (e) {
     error.value = errorMessage(e);
   }

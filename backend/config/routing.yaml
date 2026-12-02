@@ -21,6 +21,8 @@ budget:
   default_mission_usd: 1.0
 
 # Modèles de chaque panier. Coûts en $ par million de jetons. Priorité : plus petit = essayé en premier.
+# num_ctx (modèles locaux) : contexte en jetons. Mesuré sur RTX 3060 12 Go : qwen3.5:9b tient en VRAM à 64k (6,4 Go),
+# qwen2.5-coder:14b à 16k (9,7 Go) — au-delà il déborde sur le CPU. Sans num_ctx : OLLAMA_NUM_CTX (16k).
 # Noms vérifiés le 2026-12-02 (docs Anthropic, catalogue OpenRouter, `ollama list`).
 baskets:
   claude:
@@ -32,5 +34,5 @@ baskets:
     - {name: moonshotai/kimi-k3.1-pro, cost_in: 0.253, cost_out: 8.8, priority: 30, active: true}
     - {name: google/gemini-3.8-flash, cost_in: 0.825, cost_out: 4.125, priority: 40, active: true}
   local:
-    - {name: "qwen3.5:9b", cost_in: 0, cost_out: 0, priority: 10, active: true}
-    - {name: "qwen2.5-coder:14b", cost_in: 0, cost_out: 0, priority: 20, active: true}
+    - {name: "qwen3.5:9b", cost_in: 0, cost_out: 0, priority: 10, num_ctx: 65536, active: true}
+    - {name: "qwen2.5-coder:14b", cost_in: 0, cost_out: 0, priority: 20, num_ctx: 16384, active: true}

@@ -1,4 +1,4 @@
-"""Client OpenAI-compatible commun à Ollama (local) et OpenRouter (cloud)."""
+"""Client OpenAI-compatible pour OpenRouter (panier cloud)."""
 import re
 
 import openai
@@ -12,11 +12,7 @@ _clients = {}
 
 def get_client(basket):
     if basket not in _clients:
-        if basket == "local":
-            _clients[basket] = openai.OpenAI(
-                base_url=settings.OLLAMA_URL, api_key="ollama", timeout=settings.LLM_TIMEOUT, max_retries=1
-            )
-        elif basket == "cloud":
+        if basket == "cloud":
             if not settings.OPENROUTER_API_KEY:
                 raise ConnectorError("OPENROUTER_API_KEY absente : panier cloud indisponible")
             _clients[basket] = openai.OpenAI(
@@ -45,7 +41,12 @@ def call_openai_compat(basket, model, system, prompt):
 
     if not r.choices:
         raise ConnectorError(f"{basket}:{model} n'a renvoyé aucun choix")
-    text = _THINK.sub("", r.choices[0].message.content or "").strip()
+    choice = r.choices[0]
+    if choice.finish_reason == "length":
+        raise ConnectorError(
+            f"Réponse de {basket}:{model} tronquée (limite de jetons ou de contexte atteinte)"
+        )
+    text = _THINK.sub("", choice.message.content or "").strip()
     if not text:
         raise ConnectorError(f"Réponse vide de {basket}:{model}")
     usage = r.usage

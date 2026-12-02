@@ -65,8 +65,10 @@ class FakeLLM:
         self.queues[basket].extend(items)
         return self
 
-    def __call__(self, basket, model, system, prompt, *, json_schema=None, effort=None):
-        self.calls.append({"basket": basket, "model": model, "system": system, "prompt": prompt, "schema": json_schema})
+    def __call__(self, basket, model, system, prompt, *, json_schema=None, effort=None, num_ctx=None):
+        self.calls.append(
+            {"basket": basket, "model": model, "system": system, "prompt": prompt, "schema": json_schema, "num_ctx": num_ctx}
+        )
         if not self.queues[basket]:
             raise AssertionError(f"Appel inattendu au panier {basket} ({model})")
         item = self.queues[basket].pop(0)

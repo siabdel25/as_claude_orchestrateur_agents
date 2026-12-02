@@ -9,7 +9,8 @@ from .models import AIModel, Basket, CallLog, Mission, MissionStatus, SubTask
 class AIModelSerializer(serializers.ModelSerializer):
     class Meta:
         model = AIModel
-        fields = ["id", "name", "basket", "cost_in", "cost_out", "priority", "active"]
+        fields = ["id", "name", "basket", "cost_in", "cost_out", "priority", "context_length", "active"]
+        extra_kwargs = {"context_length": {"min_value": 512, "max_value": 1_048_576}}
 
 
 class SubTaskSerializer(serializers.ModelSerializer):

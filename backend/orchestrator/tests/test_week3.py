@@ -353,3 +353,56 @@ def test_full_mission_journal(baskets, mission, llm):
     roles = list(CallLog.objects.order_by("id").values_list("role", flat=True))
     assert roles == ["plan", "exec", "review", "exec", "review", "exec", "review"]
     assert mission_spent(mission) == sum(CallLog.objects.values_list("cost_usd", flat=True))
+
+
+def test_num_ctx_from_routing_file_reaches_connector(db, routing_file, llm, mission):
+    routing_file.write_text(routing_file.read_text() + """
+baskets:
+  local:
+    - {name: "qwen3.5:9b", num_ctx: 65536}
+    - {name: "qwen2.5-coder:14b"}
+""")
+    touch(routing_file)
+    routing_config.read()
+    big, small = AIModel.objects.get(name="qwen3.5:9b"), AIModel.objects.get(name="qwen2.5-coder:14b")
+    assert (big.context_length, small.context_length) == (65536, None)
+    llm.push("local", "a", "b")
+    logged_call(mission_id=mission.pk, role="exec", model=big, system="", prompt="p")
+    logged_call(mission_id=mission.pk, role="exec", model=small, system="", prompt="p")
+    assert [c["num_ctx"] for c in llm.calls] == [65536, None]
+
+
+def test_num_ctx_validated_and_exported(api, baskets, routing_file):
+    assert api.patch(f"/api/models/{baskets['local'].pk}/", {"context_length": 100}, format="json").status_code == 400
+    assert api.patch(f"/api/models/{baskets['local'].pk}/", {"context_length": 32768}, format="json").status_code == 200
+    data = yaml.safe_load(routing_file.read_text())
+    assert data["baskets"]["local"][0]["num_ctx"] == 32768
+    assert "num_ctx" not in data["baskets"]["cloud"][0]
+
+
+def test_written_file_is_readable_and_round_trips(db, routing_file):
+    routing_file.write_text(routing_file.read_text() + BASKETS_YAML)
+    before = routing_config.read()
+    routing_config.save(rules={"tests": "local", "a:b": "cloud"})
+    text = routing_file.read_text()
+    assert "\n  tests: local\n" in text and "..." not in text  # une règle par ligne, pas de marqueur YAML parasite
+    assert "    - {name: 'qwen3.5:9b'" in text  # un modèle par ligne, nom en premier
+    routing_config.reset_cache()
+    after = routing_config.read()
+    assert after["rules"] == {"tests": "local", "a:b": "cloud"} and after["baskets"] == before["baskets"]
+    routing_config.save(rules={})
+    routing_config.reset_cache()
+    assert routing_config.read()["rules"] == {}
+
+
+def test_ui_edit_survives_fresh_process(api, db, routing_file):
+    """Régression : après un redémarrage, l'export ne doit pas resynchroniser la base depuis l'ancien fichier."""
+    routing_file.write_text(routing_file.read_text() + BASKETS_YAML)
+    routing_config.read()
+    model = AIModel.objects.get(name="qwen3.5:9b")
+    routing_config.reset_cache()  # nouveau processus : le fichier n'a pas encore été lu
+    r = api.patch(f"/api/models/{model.pk}/", {"context_length": 12288}, format="json")
+    assert r.json()["context_length"] == 12288
+    model.refresh_from_db()
+    assert model.context_length == 12288
+    assert yaml.safe_load(routing_file.read_text())["baskets"]["local"][0]["num_ctx"] == 12288
