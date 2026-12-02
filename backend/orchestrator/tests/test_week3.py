@@ -348,10 +348,10 @@ def test_full_mission_journal(baskets, mission, llm):
     services.plan_mission(mission)
     mission.refresh_from_db()
     llm.push("local", "v1", "v2", "résumé")
-    llm.push("claude", REDO, OK, OK)
+    llm.push("claude", REDO, OK, OK, "livrable")
     services.run_mission_sequential(mission)
     roles = list(CallLog.objects.order_by("id").values_list("role", flat=True))
-    assert roles == ["plan", "exec", "review", "exec", "review", "exec", "review"]
+    assert roles == ["plan", "exec", "review", "exec", "review", "exec", "review", "assemble"]
     assert mission_spent(mission) == sum(CallLog.objects.values_list("cost_usd", flat=True))
 
 

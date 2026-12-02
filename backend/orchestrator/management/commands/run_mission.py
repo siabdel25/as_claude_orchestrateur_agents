@@ -43,7 +43,8 @@ class Command(BaseCommand):
         for st in mission.subtasks.all():
             flag = " [sensible]" if st.sensitive else ""
             deps = f" (après {', '.join(st.depends_on)})" if st.depends_on else ""
-            self.stdout.write(f"  {st.ref} · {st.kind}{flag}{deps}\n    {st.instruction}")
+            agent = f" · agent {st.agent.slug}" if st.agent_id else ""
+            self.stdout.write(f"  {st.ref} · {st.kind}{agent}{flag}{deps}\n    {st.instruction}")
         if plan_only:
             return
         if not yes and input("\nValider et exécuter ? [o/N] ").strip().lower() not in ("o", "oui", "y", "yes"):
@@ -61,6 +62,11 @@ class Command(BaseCommand):
         for st in mission.subtasks.all():
             self.stdout.write(self.style.HTTP_INFO(f"\n## {st.ref} · {st.kind} · {st.status}"))
             self.stdout.write(st.result or st.error)
+        if mission.result:
+            self.stdout.write(self.style.MIGRATE_HEADING("\nLivrable final"))
+            self.stdout.write(mission.result)
+        if mission.error:
+            self.stdout.write(self.style.WARNING(mission.error))
         self.stdout.write(
             f"\nMission {mission.pk} : {mission.status} · dépense {mission_spent(mission):.4f} $ "
             f"(dont Claude plan/relecture {mission.claude_cost:.4f} $)"

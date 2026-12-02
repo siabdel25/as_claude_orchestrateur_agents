@@ -155,9 +155,11 @@ def test_run_mission_sequential(baskets, mission, llm):
     mission.refresh_from_db()
     # t1 : local -> redo -> local -> ok ; t2 (sensible) : local -> ok
     llm.push("local", "v1", "v2", "résumé")
-    llm.push("claude", REDO, OK, OK)
+    llm.push("claude", REDO, OK, OK, "livrable final")
     services.run_mission_sequential(mission)
     assert mission.status == MissionStatus.DONE
+    assert mission.result == "livrable final"
+    assert llm.calls[-1]["system"].startswith("Tu es l'orchestrateur. Toutes les sous-tâches")
     assert "cloud" not in llm.baskets_called()
     t1 = mission.subtasks.get(ref="t1")
     assert t1.result == "v2" and t1.attempts == 1

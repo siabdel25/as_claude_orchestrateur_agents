@@ -67,6 +67,14 @@
             <div v-for="m in gpu.loaded" :key="m.name" class="d-flex justify-content-between small">
               <span>{{ m.name }}</span><span class="text-secondary">{{ (m.vram_mb / 1024).toFixed(1) }} Go</span>
             </div>
+            <div v-if="gpu.comfy" class="d-flex justify-content-between small mt-2 pt-2 border-top">
+              <span>ComfyUI</span>
+              <span v-if="gpu.comfy.status === 'ok'" class="text-success">
+                joignable · {{ ((gpu.comfy.vram_total_mb - gpu.comfy.vram_free_mb) / 1024).toFixed(1) }} Go utilisés sur la carte
+              </span>
+              <span v-else-if="gpu.comfy.status === 'unreachable'" class="text-danger">injoignable</span>
+              <span v-else class="text-secondary">désactivé</span>
+            </div>
           </template>
         </div>
       </div>

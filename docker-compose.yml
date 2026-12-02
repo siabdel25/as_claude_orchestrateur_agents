@@ -8,6 +8,7 @@ x-backend-env: &backend-env
   CHANNEL_REDIS_URL: redis://redis:6379/1
   ROUTING_FILE: /app/config/routing.yaml
   ARTIFACTS_DIR: /app/artifacts
+  WORKFLOWS_DIR: /app/config/workflows
 
 x-backend-volumes: &backend-volumes
   # Dossier (pas le fichier seul) : l'interface réécrit routing.yaml de façon atomique.
@@ -39,6 +40,7 @@ services:
     command: >
       sh -c "python manage.py migrate --noinput &&
              python manage.py seed_models &&
+             python manage.py import_agents --if-empty &&
              daphne -b 0.0.0.0 -p 8000 harness.asgi:application"
     env_file: .env
     environment: *backend-env
@@ -77,6 +79,30 @@ services:
       db: { condition: service_healthy }
       redis: { condition: service_started }
       api: { condition: service_started }
+    restart: unless-stopped
+
+  comfyui:
+    # Image communautaire (https://hub.docker.com/r/yanwk/comfyui-boot). Profil « comfy » : ne démarre qu'avec
+    #   docker compose --profile comfy up -d
+    # cu126 : compatible avec le pilote NVIDIA 550 (CUDA 12.4) de l'hôte ; les images cu130 exigent un pilote >= 580.
+    # Prérequis : nvidia-container-toolkit sur l'hôte. Variante : ComfyUI installé sur l'hôte,
+    # COMFY_URL=http://host.docker.internal:8188 (comme Ollama), sans ce service.
+    image: yanwk/comfyui-boot:cu126-slim
+    profiles: ["comfy"]
+    environment:
+      CLI_ARGS: "--listen 0.0.0.0"
+    volumes:
+      # Modèles, nœuds et sorties de ComfyUI (plusieurs dizaines de Go possibles).
+      - ${COMFY_STORAGE:-./data/comfyui}:/root
+    ports:
+      - "127.0.0.1:8188:8188"   # interface ComfyUI sur l'hôte, pour concevoir et exporter les workflows
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
     restart: unless-stopped
 
   web:

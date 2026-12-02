@@ -24,9 +24,25 @@ def queue_for(st):
 
 
 def dispatch(st):
-    SubTask.objects.filter(pk=st.pk, status=SubTaskStatus.PENDING).update(status=SubTaskStatus.QUEUED)
+    """Met une sous-tâche en file. Renvoie False si elle n'était plus en attente (déjà lancée ailleurs)."""
+    if not SubTask.objects.filter(pk=st.pk, status=SubTaskStatus.PENDING).update(status=SubTaskStatus.QUEUED):
+        return False
     notify.push_subtask(st.pk)
     run_subtask.apply_async(args=[st.pk], queue=queue_for(st))
+    return True
+
+
+def advance(mission_id):
+    """Lance toutes les sous-tâches prêtes (dépendances validées) ; sinon conclut ou fait assembler la mission.
+
+    Les sous-tâches cloud et Claude partent en parallèle ; les locales s'alignent une à une dans la file `gpu`.
+    """
+    launched = [st for st in services.ready_subtasks(mission_id) if dispatch(st)]
+    if launched:
+        return launched
+    if services.finish_mission_if_complete(mission_id) == "assemble":
+        assemble_mission.apply_async(args=[mission_id], queue=DEFAULT_QUEUE)
+    return []
 
 
 def relaunch(st, stage):
@@ -50,7 +66,7 @@ def fail_safe(subtask_id):
         notify.push_subtask(subtask_id)
         st = SubTask.objects.filter(pk=subtask_id).first()
         if st:
-            services.finish_mission_if_complete(st.mission_id)
+            advance(st.mission_id)
         raise
 
 
@@ -64,20 +80,23 @@ def run_subtask(self, subtask_id):
     # Avec acks_late, une tâche interrompue (worker arrêté) est redistribuée : elle peut reprendre sa sous-tâche.
     resume = bool((self.request.delivery_info or {}).get("redelivered"))
     with fail_safe(subtask_id):
-        st = services.execute_subtask(SubTask.objects.select_related("model").get(pk=subtask_id), resume=resume)
+        st = services.execute_subtask(
+            SubTask.objects.select_related("model", "agent").get(pk=subtask_id), resume=resume
+        )
     if st.status == SubTaskStatus.TO_REVIEW:
         review_subtask.apply_async(args=[st.pk], queue=DEFAULT_QUEUE)
     else:
-        services.finish_mission_if_complete(st.mission_id)
+        advance(st.mission_id)
 
 
 @shared_task
 def review_subtask(subtask_id):
-    st = SubTask.objects.select_related("model").get(pk=subtask_id)
+    st = SubTask.objects.select_related("model", "agent").get(pk=subtask_id)
     with fail_safe(subtask_id):
-        verdict = services.review_subtask(st)
-    if verdict == services.REDO:
-        st.refresh_from_db()
-        dispatch(st)
-    else:
-        services.finish_mission_if_complete(st.mission_id)
+        services.review_subtask(st)
+    advance(st.mission_id)  # relance une correction demandée, lance les sous-tâches débloquées, ou conclut
+
+
+@shared_task
+def assemble_mission(mission_id):
+    services.assemble_mission(mission_id)

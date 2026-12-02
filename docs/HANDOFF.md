@@ -1,32 +1,27 @@
 # HANDOFF — Harness
 
-_Dernière mise à jour : 2026-12-02, fin de semaine 3._
+_Dernière mise à jour : 2026-12-02, fin de semaine 4 (sauf ComfyUI réel, en attente de l'utilisateur)._
 
 ## Où on en est
 
-- Semaines 1, 2 et 3 terminées et commitées (dernier commit : « Semaine 3 »). Tests : 135 pytest, 20 Vitest.
-- Semaine 3 vérifiée dans le navigateur sous Docker (port 8095 sur cette machine) : budget bloquant puis relevé,
-  relance (reprise à la relecture), journal et export, réglages et paniers réécrivant `backend/config/routing.yaml`.
-- Contexte Ollama réglé par modèle après mesure sur la RTX 3060 (demande de l'utilisateur) : voir README.
-- **Cahier enrichi deux fois (semaine 5)** : domaines, fichiers, découverte de modèles, outils ; puis paniers
-  recommandés par domaine, priorités après la semaine 4 (P1 Documents → P2 authentification et missions de référence
-  → P3 autres domaines → plus tard découverte Hugging Face), authentification, missions de référence.
-  Huit points A1–A8 attendent l'arbitrage de l'utilisateur (`docs/TODO.md`). Ne pas toucher au code qu'ils concernent avant sa réponse.
+- Semaines 1 à 4 commitées. Tests : 177 pytest, 24 Vitest.
+- Semaine 4 vérifiée sous Docker avec Ollama réel : agents attribués au plan et utilisés à l'exécution (prompt système
+  + modèle préféré : `coder` → qwen2.5-coder:14b), sous-tâche dépendante retenue tant que ses dépendances ne sont pas
+  validées, mission mise en pause avec message explicite, fichiers de mission affichés, chemins hors mission refusés (400).
+- **ComfyUI réel non lancé** : `nvidia-container-toolkit` absent de l'hôte ; image (~6,5 Go) et modèles à télécharger
+  avec l'accord de l'utilisateur. Le connecteur est testé avec un ComfyUI simulé.
+- **Huit points A1–A8 attendent l'arbitrage de l'utilisateur** (`docs/TODO.md`). Ne pas toucher au code qu'ils concernent avant sa réponse.
 
 ## Prochaine étape précise
 
-Attendre le « go » de l'utilisateur pour la semaine 4 (et ses réponses sur A1–A7, qui influencent la semaine 4) :
-
-1. **Bibliothèque d'agents** : modèle `Agent` (slug, description, prompt système, `kinds`, modèle par défaut),
-   commande `import_agents` (format `.claude/agents/*.md`), vue Agents ; `execute_subtask` utilise le prompt système
-   de l'agent dont `kinds` contient `st.kind` ; le planificateur reçoit la liste des agents.
-   Si A1 est tranché « domaines en base », prévoir dès maintenant le rattachement agent ↔ domaine.
-2. **Exécution parallèle** : `ref` et `depends_on` existent déjà sur `SubTask` ; ajouter `launch_ready(mission)`
-   (au lancement et après chaque sous-tâche validée), ne dispatcher que les sous-tâches dont les dépendances sont `done`,
-   transmettre les résultats des dépendances dans le prompt ; assemblage final par Claude (`CallRole.ASSEMBLE`).
-3. **ComfyUI** (modèles recommandés : Z-Image-Turbo 6B ou FLUX.2 [klein] 4B pour l'image, Wan 2.2 TI2V 5B pour la vidéo) : service Docker (image à vérifier), `connectors/comfy.py` (`comfy:` → workflow JSON, fichiers dans
-   `artifacts/`), file `gpu`, décharger Ollama (`keep_alive: 0`) avant chaque job ComfyUI ; VRAM ComfyUI au tableau de bord.
-4. Tests, vérification navigateur, README, TODO, HANDOFF, commit « Semaine 4 ».
+1. Obtenir de l'utilisateur : (a) ComfyUI en conteneur (installer `nvidia-container-toolkit` : `sudo` requis) ou sur l'hôte ;
+   (b) accord pour télécharger l'image `yanwk/comfyui-boot:cu126-slim` et un premier modèle image (Z-Image-Turbo 6B ou
+   FLUX.2 [klein] 4B) ; (c) réponses A1–A8.
+2. Si ComfyUI est prêt : `docker compose --profile comfy up -d` (ou ComfyUI hôte), concevoir un workflow image dans
+   http://localhost:8188, l'exporter au format API dans `backend/config/workflows/<nom>.json` avec `{{prompt}}`, ajouter
+   `comfy:<nom>` au panier local, mission de test « image » ; vérifier la bascule GPU (Ollama déchargé, `/free` ComfyUI)
+   et la VRAM au tableau de bord. Cocher la dernière case de la semaine 4.
+3. Puis semaine 5 dans l'ordre du cahier : P1 domaine Documents (dépend de A1, A2, A3, A4, A6).
 
 ## Décisions et raisons
 
@@ -51,6 +46,16 @@ Attendre le « go » de l'utilisateur pour la semaine 4 (et ses réponses sur A1
 - **Contexte par modèle** (`num_ctx` dans routing.yaml ↔ `AIModel.context_length`), mesuré : qwen3.5:9b 64k (6,4 Go),
   qwen2.5-coder:14b 16k (9,7 Go ; déborde sur CPU dès 24k), défaut `OLLAMA_NUM_CTX=16384`. Une valeur globale 32k/64k
   aurait fait déborder le 14b sur le CPU.
+- **Agents en base, exemples dans `backend/config/agents/`** et non `.claude/agents/` à la racine (Claude Code les
+  chargerait comme ses propres sous-agents). Import au démarrage avec `--if-empty` pour ne jamais écraser l'interface.
+  Rattachement aux domaines en attente de A1.
+- **Types média réservés à ComfyUI** (`MEDIA_KINDS`) et modèles `comfy:` exclus des tâches texte : évite qu'une tâche image
+  retombe sur un modèle de texte (ou l'inverse) lors du repli.
+- **Bascule GPU par processus** (`connectors/gpu.py`) : toutes les tâches GPU passent par l'unique processus du worker `gpu`,
+  qui mémorise le dernier occupant de la carte.
+- **Assemblage** : une seule sous-tâche → pas d'appel à Claude ; sans Claude → résultats mis bout à bout (livrable toujours disponible).
+- **Workflows ComfyUI génériques** : marqueurs `{{prompt}}` / `{{seed}}` plutôt que des numéros de nœuds codés en dur
+  (le cahier utilisait `wf["6"]`, propre à un workflow donné).
 - **Pas de sous-agents** jusqu'ici : les tâches restaient séquentielles et le coût de relance de contexte dépassait le gain.
 
 ## Pièges rencontrés (à ne pas réintroduire)

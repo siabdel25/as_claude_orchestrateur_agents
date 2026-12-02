@@ -3,8 +3,12 @@
 Règles (routing.yaml, relu dès qu'il change) :
 - `rules` donne le panier de départ par type de sous-tâche, `default` sinon ;
 - `fallback` donne l'ordre de repli (local -> cloud -> claude) ;
-- une sous-tâche `sensitive` ne passe JAMAIS par le panier cloud (OpenRouter).
+- une sous-tâche `sensitive` ne passe JAMAIS par le panier cloud (OpenRouter) ;
+- le modèle forcé, puis le modèle préféré de l'agent, sont essayés en premier ;
+- les types « média » (image, vidéo, audio…) ne vont qu'aux workflows ComfyUI (`comfy:…`), et inversement.
 """
+from django.conf import settings
+
 from . import routing_config
 from .models import AIModel, Basket
 from .routing_config import ConfigError
@@ -16,9 +20,22 @@ def load_rules():
     return routing_config.read()
 
 
+COMFY_PREFIX = "comfy:"
+
+
+def is_comfy(model):
+    return model.name.startswith(COMFY_PREFIX)
+
+
+def is_media_kind(kind):
+    return kind in settings.MEDIA_KINDS
+
+
 def is_allowed(model, subtask):
-    """Règle bloquante : rien de sensible vers OpenRouter."""
-    return not (subtask.sensitive and model.basket == Basket.CLOUD)
+    """Règle bloquante : rien de sensible vers OpenRouter. Média ↔ ComfyUI uniquement."""
+    if subtask.sensitive and model.basket == Basket.CLOUD:
+        return False
+    return is_comfy(model) == is_media_kind(subtask.kind)
 
 
 def start_basket(subtask):
@@ -40,20 +57,31 @@ def basket_chain(subtask):
     return chain
 
 
-def first_model(basket, exclude=()):
-    return (
-        AIModel.objects.filter(basket=basket, active=True)
-        .exclude(pk__in=[m.pk for m in exclude])
-        .order_by("priority", "id")
-        .first()
-    )
+def first_model(basket, exclude=(), comfy=False):
+    qs = AIModel.objects.filter(basket=basket, active=True).exclude(pk__in=[m.pk for m in exclude])
+    qs = qs.filter(name__startswith=COMFY_PREFIX) if comfy else qs.exclude(name__startswith=COMFY_PREFIX)
+    return qs.order_by("priority", "id").first()
+
+
+def preferred(subtask):
+    """Modèle forcé à la main, puis modèle par défaut de l'agent."""
+    out = []
+    if subtask.model_id:
+        out.append(subtask.model)
+    agent = subtask.agent if subtask.agent_id else None
+    if agent is not None and agent.default_model_id and agent.default_model not in out:
+        out.append(agent.default_model)
+    return [m for m in out if m.active and is_allowed(m, subtask)]
 
 
 def candidates(subtask):
-    """Liste ordonnée des modèles à essayer : modèle forcé, puis le premier modèle actif de chaque panier de la chaîne."""
-    result = []
-    if subtask.model_id and subtask.model.active and is_allowed(subtask.model, subtask):
-        result.append(subtask.model)
+    """Liste ordonnée des modèles à essayer."""
+    result = preferred(subtask)
+    if is_media_kind(subtask.kind):
+        # Média : uniquement les workflows ComfyUI actifs (panier local), par priorité.
+        qs = AIModel.objects.filter(basket=Basket.LOCAL, active=True, name__startswith=COMFY_PREFIX)
+        result += [m for m in qs.order_by("priority", "id") if m not in result]
+        return result
     for basket in basket_chain(subtask):
         if any(m.basket == basket for m in result):
             continue

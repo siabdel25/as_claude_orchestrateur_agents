@@ -110,7 +110,36 @@ def parse_plan(text):
             raise PlanError(f"Sous-tâche '{st['ref']}' dépend d'identifiants inconnus : {sorted(unknown)}")
         if st["ref"] in st["depends_on"]:
             raise PlanError(f"Sous-tâche '{st['ref']}' dépend d'elle-même")
+    cycle = find_cycle({st["ref"]: st["depends_on"] for st in plan})
+    if cycle:
+        raise PlanError(f"Dépendances circulaires : {' -> '.join(cycle)}")
     return plan
+
+
+def find_cycle(graph):
+    """Renvoie un cycle (liste de refs) dans le graphe ref -> dépendances, ou None."""
+    state, stack = {}, []
+
+    def visit(node):
+        state[node] = 1
+        stack.append(node)
+        for dep in graph.get(node, []):
+            if state.get(dep) == 1:
+                return stack[stack.index(dep):] + [dep]
+            if dep not in state:
+                found = visit(dep)
+                if found:
+                    return found
+        state[node] = 2
+        stack.pop()
+        return None
+
+    for node in graph:
+        if node not in state:
+            found = visit(node)
+            if found:
+                return found
+    return None
 
 
 def parse_review(text):

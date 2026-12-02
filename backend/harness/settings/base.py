@@ -121,6 +121,16 @@ CLAUDE_REVIEW_EFFORT = env("CLAUDE_REVIEW_EFFORT", default="medium")
 CLAUDE_FALLBACKS = env("CLAUDE_FALLBACKS", default="default")
 MAX_REDO = env.int("MAX_REDO", default=2)  # corrections demandées avant reprise par Claude
 MAX_SUBTASKS = env.int("MAX_SUBTASKS", default=20)
+# Types de sous-tâches confiés aux workflows ComfyUI (modèles « comfy:… » du panier local), jamais à un modèle de texte.
+MEDIA_KINDS = set(env.list("MEDIA_KINDS", default=["image", "video", "audio", "music"]))
+# Longueur maximale du résultat d'une dépendance recopié dans la consigne d'une sous-tâche suivante.
+DEP_RESULT_CHARS = env.int("DEP_RESULT_CHARS", default=6000)
+ASSEMBLE_RESULT_CHARS = env.int("ASSEMBLE_RESULT_CHARS", default=12000)
+
+# --- ComfyUI (profil docker compose "comfy") ---------------------------
+COMFY_URL = env("COMFY_URL", default="")  # vide = ComfyUI désactivé
+COMFY_TIMEOUT = env.int("COMFY_TIMEOUT", default=1800)  # secondes par job (vidéo : plusieurs minutes)
+WORKFLOWS_DIR = env("WORKFLOWS_DIR", default=str(BASE_DIR / "config" / "workflows"))
 GPU_VRAM_MB = env.int("GPU_VRAM_MB", default=12288)  # RTX 3060 12 Go
 
 LOGGING = {

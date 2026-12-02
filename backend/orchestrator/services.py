@@ -4,7 +4,7 @@ import logging
 from django.conf import settings
 from django.db import transaction
 
-from . import connectors, notify, prompts, router
+from . import agents, connectors, notify, prompts, router
 from .calllog import logged_call
 from .costs import over_budget
 from .models import TERMINAL_STATUSES, Basket, CallRole, Mission, MissionStatus, SubTask, SubTaskStatus
@@ -27,13 +27,13 @@ def plan_mission(mission):
     if over_budget(mission):
         return _fail_mission(mission, f"{BUDGET_MSG} : planification impossible. Augmentez le budget.")
     lead = router.lead_model()
-    kinds = set(router.load_rules()["rules"]) | {"other"}
+    kinds = set(router.load_rules()["rules"]) | agents.agent_kinds() | settings.MEDIA_KINDS | {"other"}
     try:
         res, _, _ = logged_call(
             mission_id=mission.pk,
             role=CallRole.PLAN,
             model=lead,
-            system=prompts.planner_system(kinds, settings.MAX_SUBTASKS),
+            system=prompts.planner_system(kinds, settings.MAX_SUBTASKS, agents.catalog()),
             prompt=mission.prompt,
             json_schema=PLAN_SCHEMA,
             effort=settings.CLAUDE_PLAN_EFFORT,
@@ -48,11 +48,14 @@ def plan_mission(mission):
     with transaction.atomic():
         mission.refresh_from_db()
         mission.subtasks.all().delete()
-        SubTask.objects.bulk_create(SubTask(mission=mission, position=i, **st) for i, st in enumerate(plan))
+        SubTask.objects.bulk_create(
+            SubTask(mission=mission, position=i, agent=agents.for_kind(st["kind"]), **st) for i, st in enumerate(plan)
+        )
         mission.plan = plan
         mission.status = MissionStatus.PLANNED
         mission.error = ""
-        mission.save(update_fields=["plan", "status", "error", "updated_at"])
+        mission.result = ""
+        mission.save(update_fields=["plan", "status", "error", "result", "updated_at"])
     notify.push_mission(mission.pk, reload=True)
     log.info("Mission %s planifiée : %d sous-tâches", mission.pk, len(plan))
     return mission
@@ -90,7 +93,8 @@ def execute_subtask(st, resume=False):
         return st
     st.refresh_from_db()
     notify.push_subtask(st.pk)
-    prompt = prompts.execution_prompt(st)
+    prompt = prompts.execution_prompt(st, dependencies_of(st), settings.DEP_RESULT_CHARS)
+    system = st.agent.system_prompt if st.agent_id and st.agent.active else prompts.EXECUTOR
     errors, blocked = [], False
     for model in router.candidates(st):
         if model.basket != Basket.LOCAL and over_budget(st.mission):
@@ -101,7 +105,7 @@ def execute_subtask(st, resume=False):
         try:
             res, c, _ = logged_call(
                 mission_id=st.mission_id, subtask_id=st.pk, role=role, model=model,
-                system=prompts.EXECUTOR, prompt=prompt,
+                system=system, prompt=prompt,
             )
         except connectors.ConnectorError as e:
             log.warning("Sous-tâche %s : échec sur %s (%s), repli", st.pk, model, e)
@@ -113,8 +117,11 @@ def execute_subtask(st, resume=False):
         st.tokens_out += res.tokens_out
         st.cost_usd += c
         st.error = ""
-        # Un résultat produit par Claude lui-même n'a pas besoin d'être relu par Claude.
-        st.status = SubTaskStatus.DONE if model.basket == Basket.CLAUDE else SubTaskStatus.TO_REVIEW
+        # Pas de relecture par Claude pour son propre travail, ni pour des fichiers média
+        # (la validation visuelle par Claude viendra avec le domaine Visuels produits).
+        st.status = (
+            SubTaskStatus.DONE if model.basket == Basket.CLAUDE or router.is_comfy(model) else SubTaskStatus.TO_REVIEW
+        )
         st.save()
         notify.push_subtask(st.pk)
         return st
@@ -191,7 +198,8 @@ def _review(st):
         try:
             res, c, _ = logged_call(
                 mission_id=st.mission_id, subtask_id=st.pk, role=CallRole.TAKEOVER, model=lead,
-                system=prompts.TAKEOVER, prompt=prompts.takeover_prompt(st),
+                system=prompts.TAKEOVER,
+                prompt=prompts.takeover_prompt(st, dependencies_of(st), settings.DEP_RESULT_CHARS),
             )
         except connectors.ConnectorError as e:
             st.status = SubTaskStatus.FAILED
@@ -233,18 +241,94 @@ def retry_subtask(st):
     return stage
 
 
-# --- Fin de mission -----------------------------------------------------
+# --- Dépendances et progression -----------------------------------------
+
+ACTIVE = {SubTaskStatus.QUEUED, SubTaskStatus.RUNNING, SubTaskStatus.TO_REVIEW}
+
+
+def dependencies_of(st):
+    if not st.depends_on:
+        return []
+    deps = {d.ref: d for d in SubTask.objects.filter(mission_id=st.mission_id, ref__in=st.depends_on)}
+    return [deps[r] for r in st.depends_on if r in deps]
+
+
+def ready_subtasks(mission_id):
+    """Sous-tâches en attente dont toutes les dépendances sont validées."""
+    subtasks = list(SubTask.objects.filter(mission_id=mission_id).select_related("model", "agent"))
+    done = {s.ref for s in subtasks if s.status == SubTaskStatus.DONE}
+    return [s for s in subtasks if s.status == SubTaskStatus.PENDING and set(s.depends_on) <= done]
+
 
 def finish_mission_if_complete(mission_id):
-    statuses = set(SubTask.objects.filter(mission_id=mission_id).values_list("status", flat=True))
-    if not statuses or not statuses <= TERMINAL_STATUSES:
-        return False
-    ok = statuses <= {SubTaskStatus.DONE, SubTaskStatus.REJECTED}
-    Mission.objects.filter(pk=mission_id, status=MissionStatus.RUNNING).update(
-        status=MissionStatus.DONE if ok else MissionStatus.FAILED
-    )
+    """Fait avancer l'état de la mission quand plus rien ne peut s'exécuter.
+
+    Renvoie None (encore du travail), "assemble" (tout est validé, assemblage à lancer), "done" ou "failed".
+    """
+    subtasks = list(SubTask.objects.filter(mission_id=mission_id))
+    if not subtasks or any(s.status in ACTIVE for s in subtasks):
+        return None
+    by_ref = {s.ref: s for s in subtasks}
+    pending = [s for s in subtasks if s.status == SubTaskStatus.PENDING]
+    if pending:
+        # Encore des sous-tâches en attente : soit elles sont prêtes (à lancer), soit bloquées par une dépendance en échec.
+        if any(all(by_ref[d].status == SubTaskStatus.DONE for d in s.depends_on if d in by_ref) for s in pending):
+            return None
+        stuck = sorted({d for s in pending for d in s.depends_on if d in by_ref and by_ref[d].status in TERMINAL_STATUSES
+                        and by_ref[d].status != SubTaskStatus.DONE})
+        n = Mission.objects.filter(pk=mission_id, status=MissionStatus.RUNNING).update(
+            status=MissionStatus.FAILED,
+            error=f"{len(pending)} sous-tâche(s) en attente de dépendances en échec : {', '.join(stuck)}. "
+                  "Relancez-les pour reprendre la mission.",
+        )
+        if n:
+            notify.push_mission(mission_id)
+        return "failed"
+    if not all(s.status in (SubTaskStatus.DONE, SubTaskStatus.REJECTED) for s in subtasks):
+        n = Mission.objects.filter(pk=mission_id, status=MissionStatus.RUNNING).update(status=MissionStatus.FAILED)
+        if n:
+            notify.push_mission(mission_id)
+        return "failed"
+    validated = [s for s in subtasks if s.status == SubTaskStatus.DONE]
+    if len(validated) == 1:
+        Mission.objects.filter(pk=mission_id, status=MissionStatus.RUNNING).update(
+            status=MissionStatus.DONE, result=validated[0].result, error=""
+        )
+        notify.push_mission(mission_id)
+        return "done"
+    return "assemble"
+
+
+def assemble_mission(mission_id):
+    """Assemblage final par Claude. Sans Claude (budget, panne), le livrable est la concaténation des résultats."""
+    if not Mission.objects.filter(pk=mission_id, status=MissionStatus.RUNNING).update(status=MissionStatus.ASSEMBLING):
+        return None  # déjà pris en charge ailleurs
     notify.push_mission(mission_id)
-    return True
+    mission = Mission.objects.get(pk=mission_id)
+    subtasks = list(mission.subtasks.filter(status=SubTaskStatus.DONE).order_by("position", "id"))
+    note = ""
+    if over_budget(mission):
+        note = f"{BUDGET_MSG} : assemblage par Claude impossible"
+    else:
+        try:
+            res, _, _ = logged_call(
+                mission_id=mission.pk, role=CallRole.ASSEMBLE, model=router.lead_model(),
+                system=prompts.ASSEMBLER,
+                prompt=prompts.assemble_prompt(mission, subtasks, settings.ASSEMBLE_RESULT_CHARS),
+                effort=settings.CLAUDE_REVIEW_EFFORT,
+            )
+            mission.result = res.text
+        except (connectors.ConnectorError, router.RoutingError) as e:
+            note = f"Assemblage par Claude impossible : {e}"
+    if note:
+        mission.result = "\n\n".join(f"## {s.ref} — {s.kind}\n\n{s.result}" for s in subtasks)
+        mission.error = note + " ; livrable = résultats des sous-tâches mis bout à bout."
+    else:
+        mission.error = ""
+    mission.status = MissionStatus.DONE
+    mission.save(update_fields=["result", "error", "status", "updated_at"])
+    notify.push_mission(mission.pk)
+    return mission
 
 
 def start_mission(mission):
@@ -257,9 +341,13 @@ def start_mission(mission):
 
 
 def run_mission_sequential(mission, on_step=None):
-    """Exécution séquentielle (ligne de commande) : exécution puis relecture, sous-tâche par sous-tâche."""
+    """Exécution séquentielle (ligne de commande), dans l'ordre des dépendances, puis assemblage."""
     start_mission(mission)
-    for st in mission.subtasks.order_by("position", "id"):
+    while True:
+        ready = ready_subtasks(mission.pk)
+        if not ready:
+            break
+        st = ready[0]
         while True:
             execute_subtask(st)
             if on_step:
@@ -272,6 +360,7 @@ def run_mission_sequential(mission, on_step=None):
                 on_step(st, verdict or "review_failed")
             if verdict != REDO:
                 break
-    finish_mission_if_complete(mission.pk)
+    if finish_mission_if_complete(mission.pk) == "assemble":
+        assemble_mission(mission.pk)
     mission.refresh_from_db()
     return mission

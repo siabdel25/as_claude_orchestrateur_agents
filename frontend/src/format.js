@@ -3,6 +3,7 @@ export const MISSION_STATUS = {
   planning: { label: "Planification…", cls: "text-bg-info" },
   planned: { label: "Plan à valider", cls: "text-bg-warning" },
   running: { label: "En cours", cls: "text-bg-primary" },
+  assembling: { label: "Assemblage…", cls: "text-bg-info" },
   done: { label: "Terminée", cls: "text-bg-success" },
   failed: { label: "Échec", cls: "text-bg-danger" },
 };
@@ -56,7 +57,21 @@ export const ROLES = {
   exec: "Exécution",
   review: "Relecture",
   takeover: "Reprise Claude",
+  assemble: "Assemblage",
 };
+
+export const MEDIA_KINDS = ["image", "video", "audio", "music"];
+export const isComfy = (model) => Boolean(model?.name?.startsWith("comfy:"));
+export const isMediaKind = (kind) => MEDIA_KINDS.includes(kind);
+
+export function fileSize(bytes) {
+  const n = Number(bytes || 0);
+  if (n < 1024) return `${n} o`;
+  if (n < 1024 ** 2) return `${(n / 1024).toFixed(1)} Ko`;
+  return `${(n / 1024 ** 2).toFixed(1)} Mo`;
+}
+
+export const isImage = (path) => /\.(png|jpe?g|webp|gif)$/i.test(path);
 
 export function duration(ms) {
   const n = Number(ms || 0);

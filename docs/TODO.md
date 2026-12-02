@@ -39,11 +39,12 @@ Mis à jour à chaque étape terminée et inclus dans chaque commit. Voir aussi 
 - [x] Vérification dans le navigateur (Docker) : budget, relance, journal, export, réglages, paniers → routing.yaml
 - [x] README, commit de fin de semaine 3
 
-## Semaine 4 — Extensions
-- [ ] ComfyUI (image, vidéo, musique) dans la file `gpu`, déchargement d'Ollama avant chaque job (`keep_alive: 0`) — modèles recommandés par le cahier : Z-Image-Turbo 6B ou FLUX.2 [klein] 4B (image), Wan 2.2 TI2V 5B (vidéo)
-- [ ] Bibliothèque d'agents (format `.claude/agents/*.md`), commande `import_agents`, vue Agents
-- [ ] Exécution parallèle respectant `depends_on`, assemblage final par Claude (`role="assemble"`)
-- [ ] `docker compose up` complet avec ComfyUI
+## Semaine 4 — Extensions (commit « Semaine 4 »)
+- [x] Connecteur ComfyUI (`comfy:<workflow>`, marqueurs `{{prompt}}` / `{{seed}}`), types média réservés à ComfyUI, fichiers dans `artifacts/<client>/<mission>/work/`, bascule GPU Ollama ↔ ComfyUI, état au tableau de bord, fichiers de mission (liste, aperçu, téléchargement sécurisé) — testé avec un ComfyUI simulé
+- [ ] **ComfyUI réel** : bloqué en attente de l'utilisateur — `nvidia-container-toolkit` absent de l'hôte (ou ComfyUI sur l'hôte), téléchargement de l'image (~6,5 Go) et des modèles (Z-Image-Turbo 6B ou FLUX.2 [klein] 4B, Wan 2.2 TI2V 5B) à valider, puis premier workflow exporté
+- [x] Bibliothèque d'agents (format `.claude/agents/*.md`), commandes `import_agents` / `export_agents` (`--if-empty` au démarrage), 7 agents d'exemple dans `backend/config/agents/`, vue Agents, agent modifiable dans le plan
+- [x] Exécution parallèle respectant `depends_on` (résultats transmis, cycles refusés, mission en pause si une dépendance échoue, reprise par relance), assemblage final par Claude (`role="assemble"`, repli : résultats mis bout à bout), livrable affiché
+- [ ] `docker compose --profile comfy up` complet avec ComfyUI (après le point précédent)
 
 ## Semaine 5 — Domaines, fichiers, outils, authentification, qualité (ajouts du cahier du 2026-12-02)
 
@@ -127,7 +128,11 @@ Mis à jour à chaque étape terminée et inclus dans chaque commit. Voir aussi 
 - Aucun appel réel à Claude ni à OpenRouter testé (pas de clés) ; tout est simulé dans les tests.
 - `run` lance toutes les sous-tâches sans attendre leurs dépendances (prévu semaine 4) ; la ligne de commande respecte l'ordre.
 - Le budget est vérifié avant chaque appel : un seul appel peut le dépasser légèrement.
-- VRAM affichée : modèles Ollama seulement (ComfyUI en semaine 4).
+- VRAM affichée : modèles Ollama + VRAM vue par ComfyUI quand il est joignable.
+- `nvidia-container-toolkit` absent de l'hôte : le service `comfyui` (profil `comfy`) ne peut pas encore accéder au GPU. Pilote NVIDIA 550 (CUDA 12.4) : images `cu130` exclues, `cu126-slim` retenue (compatibilité mineure CUDA 12, à confirmer au premier lancement).
+- Résultats ComfyUI validés sans relecture par Claude (pas de texte à relire) ; validation visuelle par Claude prévue avec le domaine Visuels produits (P3).
+- Avant un job ComfyUI, tous les modèles Ollama chargés sont déchargés, y compris ceux d'autres applications de l'hôte.
+- Espace de fichiers : client « default » en attendant les clients (semaine 5, A6).
 - Admin Django sans styles en production (fichiers statiques non servis).
 - Statut « rejetée » prévu (F5) mais pas encore réglable à la main.
 - `CLAUDE.md` (et la demande du 2026-12-02) citent `docs/cahier-des-charges.md`, mais le fichier s'appelle `docs/Cahier des charges — Orchestrateur multi-agents Claude.md` (renommer l'un ou l'autre).

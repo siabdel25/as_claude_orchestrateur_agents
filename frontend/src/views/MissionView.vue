@@ -62,13 +62,38 @@
       </div>
       <div class="row g-3">
         <div v-for="st in mission.subtasks" :key="st.id" class="col-md-6 col-xl-4">
-          <SubTaskCard :st="st" :models="models" editable @updated="onUpdated" />
+          <SubTaskCard :st="st" :models="models" :agents="agents" editable @updated="onUpdated" />
         </div>
       </div>
     </template>
 
     <!-- Exécution : kanban -->
     <template v-else>
+      <div v-if="mission.status === 'assembling'" class="alert alert-info py-2 d-flex align-items-center gap-2">
+        <span class="spinner-border spinner-border-sm"></span> Claude assemble le livrable final…
+      </div>
+      <div v-if="mission.result" class="card mb-3 border-success">
+        <div class="card-header bg-white d-flex align-items-center">
+          <strong class="me-auto">Livrable final</strong>
+          <button class="btn btn-sm btn-outline-secondary" @click="copyResult">{{ copied ? "Copié" : "Copier" }}</button>
+        </div>
+        <div class="card-body"><pre class="result-pre mb-0" style="max-height: 32rem">{{ mission.result }}</pre></div>
+      </div>
+      <div v-if="files.length" class="card mb-3">
+        <div class="card-header bg-white"><strong>Fichiers de la mission</strong></div>
+        <div class="card-body">
+          <div class="d-flex flex-wrap gap-3">
+            <div v-for="f in files" :key="f.path" class="small text-center" style="width: 10rem">
+              <a :href="fileUrl(mission.id, f.path, true)" target="_blank" rel="noopener">
+                <img v-if="isImage(f.path)" :src="fileUrl(mission.id, f.path, true)" :alt="f.path" class="img-thumbnail mb-1"
+                     style="max-height: 8rem; object-fit: contain" />
+              </a>
+              <div class="text-truncate" :title="f.path">{{ f.path }}</div>
+              <a :href="fileUrl(mission.id, f.path)" class="text-secondary">Télécharger · {{ fileSize(f.size) }}</a>
+            </div>
+          </div>
+        </div>
+      </div>
       <div v-if="mission.status === 'failed' && !mission.subtasks.length" class="mb-3">
         <button class="btn btn-outline-primary btn-sm" :disabled="busy" @click="replan">Redemander un plan</button>
       </div>
@@ -91,8 +116,8 @@
 
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import api, { errorMessage } from "../api";
-import { COLUMNS, groupByColumn, shortDate, usd } from "../format";
+import api, { errorMessage, fileUrl } from "../api";
+import { COLUMNS, fileSize, groupByColumn, isImage, shortDate, usd } from "../format";
 import { applyEvent, connectMission } from "../ws";
 import StatusBadge from "../components/StatusBadge.vue";
 import SubTaskCard from "../components/SubTaskCard.vue";
@@ -100,6 +125,9 @@ import SubTaskCard from "../components/SubTaskCard.vue";
 const props = defineProps({ id: { type: String, required: true } });
 const mission = ref(null);
 const models = ref([]);
+const agents = ref([]);
+const files = ref([]);
+const copied = ref(false);
 const live = ref(false);
 const busy = ref(false);
 const loadError = ref("");
@@ -118,10 +146,29 @@ const budgetPct = computed(() => {
   return Math.min(100, Math.round((100 * Number(m.spent_usd)) / Number(m.budget_usd)));
 });
 
+async function loadFiles() {
+  try {
+    files.value = (await api.missionFiles(props.id)).data;
+  } catch {
+    files.value = [];
+  }
+}
+
+async function copyResult() {
+  try {
+    await navigator.clipboard.writeText(mission.value.result);
+    copied.value = true;
+    setTimeout(() => (copied.value = false), 2000);
+  } catch {
+    copied.value = false;
+  }
+}
+
 async function load() {
   try {
     mission.value = (await api.mission(props.id)).data;
     loadError.value = "";
+    loadFiles();
   } catch (e) {
     loadError.value = e?.response?.status === 404 ? "Mission introuvable." : errorMessage(e);
   }
@@ -165,7 +212,9 @@ async function saveBudget() {
 const replan = () => action(api.replanMission);
 
 onMounted(async () => {
-  models.value = (await api.models().catch(() => ({ data: [] }))).data;
+  const [m, a] = await Promise.all([api.models().catch(() => ({ data: [] })), api.agents().catch(() => ({ data: [] }))]);
+  models.value = m.data;
+  agents.value = a.data;
   await load();
   socket = connectMission(props.id, {
     onStatus: (s) => {
@@ -174,6 +223,9 @@ onMounted(async () => {
     },
     onMessage: (msg) => {
       if (applyEvent(mission.value, msg)) load();
+      if (msg.event === "subtask" && msg.subtask?.status === "done") loadFiles();
+      // Livrable assemblé : le résumé WebSocket ne le contient pas, on recharge la mission.
+      if (msg.event === "mission" && msg.mission?.status === "done" && !mission.value.result) load();
     },
   });
 });

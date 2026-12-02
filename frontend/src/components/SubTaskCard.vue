@@ -28,11 +28,19 @@
         <textarea v-model="draft.instruction" class="form-control form-control-sm mb-2" rows="4" @change="save('instruction')"></textarea>
         <label class="form-label small mb-0">Critères de validation</label>
         <textarea v-model="draft.acceptance" class="form-control form-control-sm mb-2" rows="2" @change="save('acceptance')"></textarea>
+        <label class="form-label small mb-0">Agent</label>
+        <select v-model="draft.agent" class="form-select form-select-sm mb-2" @change="save('agent')">
+          <option :value="null">Aucun (prompt générique)</option>
+          <option v-for="a in agents.filter((x) => x.active)" :key="a.id" :value="a.id">
+            {{ a.slug }}{{ a.kinds.includes(draft.kind) ? "" : " (autre type)" }}
+          </option>
+        </select>
         <label class="form-label small mb-0">Exécutant</label>
         <select v-model="draft.model" class="form-select form-select-sm" @change="save('model')">
           <option :value="null">Auto (routeur)</option>
           <optgroup v-for="b in groupedModels" :key="b.key" :label="b.label">
-            <option v-for="m in b.models" :key="m.id" :value="m.id" :disabled="draft.sensitive && m.basket === 'cloud'">
+            <option v-for="m in b.models" :key="m.id" :value="m.id"
+                    :disabled="(draft.sensitive && m.basket === 'cloud') || isComfy(m) !== isMediaKind(draft.kind)">
               {{ m.name }}
             </option>
           </optgroup>
@@ -44,9 +52,11 @@
       <!-- Suivi d'exécution -->
       <template v-else>
         <p class="small mb-2" :class="{ clamp: !open }">{{ st.instruction }}</p>
+        <div v-if="st.depends_on?.length" class="small text-secondary mb-1">Après : {{ st.depends_on.join(", ") }}</div>
         <div class="d-flex flex-wrap align-items-center gap-2 small mb-1">
           <BasketTag :basket="st.basket" />
           <span v-if="st.model_name" class="text-secondary text-truncate">{{ st.model_name }}</span>
+          <span v-if="st.agent_slug" class="badge text-bg-light border" title="Agent">{{ st.agent_slug }}</span>
           <span v-if="st.attempts" class="badge text-bg-light border">correction {{ st.attempts }}</span>
           <span v-if="Number(st.cost_usd)" class="ms-auto text-secondary">{{ usd(st.cost_usd) }}</span>
         </div>
@@ -72,19 +82,20 @@
 <script setup>
 import { computed, reactive, ref, watch } from "vue";
 import api, { errorMessage } from "../api";
-import { BASKETS, usd } from "../format";
+import { BASKETS, isComfy, isMediaKind, usd } from "../format";
 import BasketTag from "./BasketTag.vue";
 import StatusBadge from "./StatusBadge.vue";
 
 const props = defineProps({
   st: { type: Object, required: true },
   models: { type: Array, default: () => [] },
+  agents: { type: Array, default: () => [] },
   editable: Boolean,
 });
 const emit = defineEmits(["updated", "retried"]);
 const RETRYABLE = ["failed", "budget_blocked", "rejected"];
 
-const FIELDS = ["kind", "instruction", "acceptance", "sensitive", "model"];
+const FIELDS = ["kind", "instruction", "acceptance", "sensitive", "model", "agent"];
 const draft = reactive({});
 const error = ref("");
 const open = ref(false);

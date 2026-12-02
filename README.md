@@ -101,6 +101,39 @@ Contexte mesuré sur la RTX 3060 (12 Go) — au-delà, Ollama déborde sur le CP
 Pour mesurer un nouveau modèle : `curl localhost:11434/api/generate -d '{"model":"…","prompt":"ok","stream":false,"options":{"num_ctx":32768}}'`
 puis `curl localhost:11434/api/ps` (comparer `size` et `size_vram`).
 
+## Agents
+
+Un agent = un rôle, un prompt système, les types de sous-tâches qu'il couvre (`kinds`) et un modèle préféré.
+Au plan, chaque sous-tâche reçoit le premier agent actif qui couvre son type (modifiable avant validation) ;
+à l'exécution, son prompt système remplace le prompt générique et son modèle préféré passe en premier
+(après un modèle forcé à la main ; jamais un modèle cloud pour une sous-tâche sensible). Le planificateur reçoit la liste des agents.
+
+- Vue **Agents** : création, modification, activation.
+- `manage.py import_agents [dossier]` (défaut `backend/config/agents/`, 7 exemples) et `manage.py export_agents <dossier>` :
+  format `.claude/agents/*.md` de Claude Code (en-tête YAML `name`, `description`, `model`, plus `kinds` ; corps = prompt système).
+  Au premier démarrage Docker, les exemples sont importés (`--if-empty` : jamais réimportés ensuite).
+- Les exemples ne sont pas placés dans `.claude/agents/` à la racine : Claude Code les chargerait comme ses propres sous-agents.
+
+## Exécution parallèle et livrable final
+
+Les sous-tâches dont les dépendances (`depends_on`) sont validées partent dès que possible : les tâches cloud et Claude
+en parallèle, les tâches locales une à une dans la file `gpu`. Les résultats des dépendances sont transmis dans la
+consigne de la sous-tâche suivante. Une dépendance en échec met la mission en pause (statut échec, message explicite) ;
+la relancer reprend la mission. Quand tout est validé, Claude assemble le livrable final (une seule sous-tâche : son
+résultat est le livrable). Sans Claude (budget atteint, clé absente), le livrable est la suite des résultats.
+
+## ComfyUI (image, vidéo, musique)
+
+- Un modèle `comfy:<nom>` du panier local exécute `backend/config/workflows/<nom>.json` (voir le README de ce dossier).
+- Les types `image`, `video`, `audio`, `music` ne vont qu'à ces workflows ; les fichiers produits arrivent dans
+  `artifacts/<client>/<mission>/work/` et s'affichent dans la vue mission (aperçu, téléchargement).
+- Une seule charge sur la carte : avant un job ComfyUI, les modèles Ollama sont déchargés (`keep_alive: 0`) ;
+  avant un appel Ollama, ComfyUI libère sa VRAM (`/free`).
+- Deux façons de lancer ComfyUI :
+  - conteneur : `docker compose --profile comfy up -d` (image `yanwk/comfyui-boot:cu126-slim`, compatible avec le
+    pilote NVIDIA 550 / CUDA 12.4), `COMFY_URL=http://comfyui:8188` ; **prérequis : `nvidia-container-toolkit`** ;
+  - sur l'hôte, comme Ollama : `COMFY_URL=http://host.docker.internal:8188`.
+
 ## Journal et coûts
 
 Chaque appel (plan, exécution, relecture, reprise) est enregistré avec prompt, réponse, jetons, coût, durée et
@@ -136,3 +169,6 @@ dont le taux de correction demandé par Claude, pour ajuster le routage.
 | GET | `/api/calls/` · `/api/calls/{id}/` | journal des appels (filtres `mission`, `role`, `basket`, `ok`, `q`) |
 | GET | `/api/calls/export/?fmt=csv\|jsonl` | export du journal filtré |
 | GET | `/api/stats/` | indicateurs 24 h / 30 j par panier, rôle et modèle |
+| GET/POST/PATCH/DELETE | `/api/agents/` | bibliothèque d'agents |
+| GET | `/api/missions/{id}/files/` | fichiers de la mission (input, work, output) |
+| GET | `/api/missions/{id}/files/download/?path=…` | télécharger (`&inline=1` pour afficher) ; chemins hors mission refusés |

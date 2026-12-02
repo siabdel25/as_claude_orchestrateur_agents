@@ -34,6 +34,7 @@ class MissionStatus(models.TextChoices):
     PLANNING = "planning", "Planification"
     PLANNED = "planned", "Plan à valider"
     RUNNING = "running", "En cours"
+    ASSEMBLING = "assembling", "Assemblage"
     DONE = "done", "Terminée"
     FAILED = "failed", "Échec"
 
@@ -44,6 +45,7 @@ class Mission(models.Model):
     plan = models.JSONField(null=True, blank=True)
     error = models.TextField(blank=True)
     budget_usd = models.DecimalField(max_digits=8, decimal_places=2, default=Decimal("1"))
+    result = models.TextField(blank=True)  # livrable final assemblé par Claude
     claude_cost = models.DecimalField(max_digits=10, decimal_places=6, default=Decimal("0"))  # plan + relectures
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -53,6 +55,29 @@ class Mission(models.Model):
 
     def __str__(self):
         return f"Mission {self.pk} ({self.status})"
+
+
+class Agent(models.Model):
+    """Profil réutilisable : rôle, prompt système, types de sous-tâches couverts, modèle préféré.
+
+    Format d'import / export compatible avec les fichiers `.claude/agents/*.md` de Claude Code
+    (en-tête YAML `name`, `description`, `model` + corps = prompt système ; `kinds` en plus).
+    """
+
+    slug = models.SlugField(max_length=80, unique=True)
+    description = models.CharField(max_length=255, blank=True)
+    system_prompt = models.TextField()
+    kinds = models.JSONField(default=list, blank=True)  # ex. ["tests"]
+    default_model = models.ForeignKey(AIModel, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    active = models.BooleanField(default=True)
+    source = models.CharField(max_length=255, blank=True)  # fichier d'origine si importé
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["slug"]
+
+    def __str__(self):
+        return self.slug
 
 
 class SubTaskStatus(models.TextChoices):
@@ -79,6 +104,7 @@ class SubTask(models.Model):
     depends_on = models.JSONField(default=list, blank=True)
     sensitive = models.BooleanField(default=False)
     model = models.ForeignKey(AIModel, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    agent = models.ForeignKey(Agent, null=True, blank=True, on_delete=models.SET_NULL, related_name="subtasks")
     status = models.CharField(max_length=20, choices=SubTaskStatus.choices, default=SubTaskStatus.PENDING)
     result = models.TextField(blank=True)
     feedback = models.TextField(blank=True)  # dernière correction demandée par Claude
@@ -102,6 +128,7 @@ class CallRole(models.TextChoices):
     EXEC = "exec", "Exécution"
     REVIEW = "review", "Relecture"
     TAKEOVER = "takeover", "Reprise par Claude"
+    ASSEMBLE = "assemble", "Assemblage final"
 
 
 class CallLog(models.Model):

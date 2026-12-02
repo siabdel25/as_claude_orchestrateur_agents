@@ -2,8 +2,9 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
+from . import router
 from .costs import mission_spent, money
-from .models import AIModel, Basket, CallLog, Mission, MissionStatus, SubTask
+from .models import Agent, AIModel, Basket, CallLog, Mission, MissionStatus, SubTask
 
 
 class AIModelSerializer(serializers.ModelSerializer):
@@ -16,12 +17,13 @@ class AIModelSerializer(serializers.ModelSerializer):
 class SubTaskSerializer(serializers.ModelSerializer):
     model_name = serializers.CharField(source="model.name", read_only=True, default=None)
     basket = serializers.CharField(source="model.basket", read_only=True, default=None)
+    agent_slug = serializers.CharField(source="agent.slug", read_only=True, default=None)
 
     class Meta:
         model = SubTask
         fields = [
             "id", "mission", "position", "ref", "kind", "instruction", "acceptance", "depends_on", "sensitive",
-            "model", "model_name", "basket", "status", "result", "feedback", "error", "attempts",
+            "model", "model_name", "basket", "agent", "agent_slug", "status", "result", "feedback", "error", "attempts",
             "tokens_in", "tokens_out", "cost_usd", "updated_at",
         ]
         read_only_fields = [
@@ -39,6 +41,14 @@ class SubTaskSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"model": "Une sous-tâche sensible ne peut pas partir vers le cloud."})
         if model is not None and not model.active:
             raise serializers.ValidationError({"model": "Ce modèle est désactivé."})
+        kind = attrs.get("kind", inst.kind if inst else "")
+        if model is not None and router.is_comfy(model) != router.is_media_kind(kind):
+            raise serializers.ValidationError(
+                {"model": "Les types image, vidéo et audio vont aux workflows ComfyUI, les autres aux modèles de texte."}
+            )
+        agent = attrs.get("agent", inst.agent if inst else None)
+        if agent is not None and not agent.active:
+            raise serializers.ValidationError({"agent": "Cet agent est désactivé."})
         return attrs
 
 
@@ -49,10 +59,10 @@ class MissionSerializer(serializers.ModelSerializer):
     class Meta:
         model = Mission
         fields = [
-            "id", "prompt", "status", "plan", "error", "budget_usd", "claude_cost", "spent_usd",
+            "id", "prompt", "status", "plan", "error", "result", "budget_usd", "claude_cost", "spent_usd",
             "created_at", "updated_at", "subtasks",
         ]
-        read_only_fields = ["status", "plan", "error", "claude_cost", "created_at", "updated_at"]
+        read_only_fields = ["status", "plan", "error", "result", "claude_cost", "created_at", "updated_at"]
 
     def get_spent_usd(self, obj):
         spent = getattr(obj, "spent", None)  # annoté par la vue liste
@@ -116,3 +126,33 @@ class RoutingSerializer(serializers.Serializer):
         if len(set(value)) != len(value):
             raise serializers.ValidationError("Chaque panier ne peut apparaître qu'une fois.")
         return value
+
+
+class AgentSerializer(serializers.ModelSerializer):
+    default_model_name = serializers.CharField(source="default_model.name", read_only=True, default=None)
+
+    class Meta:
+        model = Agent
+        fields = ["id", "slug", "description", "system_prompt", "kinds", "default_model", "default_model_name",
+                  "active", "source", "updated_at"]
+        read_only_fields = ["source", "updated_at"]
+
+    def validate_kinds(self, value):
+        if not isinstance(value, list) or not all(isinstance(k, str) for k in value):
+            raise serializers.ValidationError("Liste de types attendue, ex. [\"tests\"].")
+        clean = sorted({k.strip().lower() for k in value if k.strip()})
+        for k in clean:
+            if not k.replace("_", "").isalnum():
+                raise serializers.ValidationError(f"Type invalide : '{k}' (lettres, chiffres et _)")
+        return clean
+
+    def validate(self, attrs):
+        model = attrs.get("default_model", self.instance.default_model if self.instance else None)
+        kinds = attrs.get("kinds", self.instance.kinds if self.instance else [])
+        if model is not None and kinds:
+            media = {router.is_media_kind(k) for k in kinds}
+            if len(media) > 1:
+                raise serializers.ValidationError({"kinds": "Un agent couvre soit des types média, soit des types texte."})
+            if router.is_comfy(model) != media.pop():
+                raise serializers.ValidationError({"default_model": "Modèle incompatible avec les types de l'agent."})
+        return attrs

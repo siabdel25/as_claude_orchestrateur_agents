@@ -38,11 +38,11 @@ def test_run_executes_and_reviews(api, baskets, llm):
     llm.push("claude", PLAN)
     mid = api.post("/api/missions/", {"prompt": "Mission"}, format="json").data["id"]
     llm.push("local", "tests écrits", "résumé")
-    llm.push("claude", OK, OK)
+    llm.push("claude", OK, OK, "livrable final")
     r = api.post(f"/api/missions/{mid}/run/")
-    assert r.status_code == 200 and r.data["dispatched"] == 2
+    assert r.status_code == 200 and r.data["dispatched"] == 1  # t2 dépend de t1 : lancée après
     m = Mission.objects.get(pk=mid)
-    assert m.status == MissionStatus.DONE
+    assert m.status == MissionStatus.DONE and m.result == "livrable final"
     assert set(m.subtasks.values_list("status", flat=True)) == {SubTaskStatus.DONE}
 
 

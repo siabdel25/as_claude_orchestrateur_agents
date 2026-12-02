@@ -7,7 +7,7 @@ from django.conf import settings
 from django.db import transaction
 from django.db.models import DecimalField, OuterRef, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
-from django.http import StreamingHttpResponse
+from django.http import FileResponse, Http404, StreamingHttpResponse
 from django.utils import timezone
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
@@ -16,9 +16,10 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from . import dashboard, notify, routing_config, services, stats, tasks
-from .models import AIModel, CallLog, Mission, MissionStatus, SubTask, SubTaskStatus
+from . import artifacts, dashboard, notify, routing_config, services, stats, tasks
+from .models import Agent, AIModel, CallLog, Mission, MissionStatus, SubTask, SubTaskStatus
 from .serializers import (
+    AgentSerializer,
     AIModelSerializer,
     CallLogListSerializer,
     CallLogSerializer,
@@ -67,9 +68,9 @@ class MissionViewSet(viewsets.ModelViewSet):
             services.start_mission(m)
         except ValueError as e:
             return Response({"detail": str(e)}, status=status.HTTP_409_CONFLICT)
-        pending = list(m.subtasks.filter(status=SubTaskStatus.PENDING).select_related("model"))
-        transaction.on_commit(lambda: [tasks.dispatch(st) for st in pending])
-        return Response({"status": MissionStatus.RUNNING, "dispatched": len(pending)})
+        ready = len(services.ready_subtasks(m.pk))
+        transaction.on_commit(lambda: tasks.advance(m.pk))
+        return Response({"status": MissionStatus.RUNNING, "dispatched": ready})
 
     @action(detail=True, methods=["post"])
     def replan(self, request, pk=None):
@@ -84,6 +85,24 @@ class MissionViewSet(viewsets.ModelViewSet):
             )
         transaction.on_commit(lambda: tasks.plan_mission.delay(m.pk))
         return Response({"status": MissionStatus.PLANNING}, status=status.HTTP_202_ACCEPTED)
+
+    @action(detail=True, methods=["get"])
+    def files(self, request, pk=None):
+        """Fichiers de la mission (input, work, output)."""
+        m = self.get_object()
+        return Response(artifacts.list_files(m.pk))
+
+    @action(detail=True, methods=["get"], url_path="files/download")
+    def download(self, request, pk=None):
+        m = self.get_object()
+        try:
+            target = artifacts.safe_path(m.pk, request.query_params.get("path", ""))
+        except artifacts.UnsafePath as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        if not target.is_file():
+            raise Http404("Fichier introuvable")
+        inline = request.query_params.get("inline") == "1"
+        return FileResponse(open(target, "rb"), as_attachment=not inline, filename=target.name)
 
     @action(detail=True, methods=["post"])
     def retry_failed(self, request, pk=None):
@@ -148,6 +167,13 @@ class AIModelViewSet(viewsets.ModelViewSet):
     def perform_destroy(self, instance):
         super().perform_destroy(instance)
         self._export()
+
+
+class AgentViewSet(viewsets.ModelViewSet):
+    """Bibliothèque d'agents (rôle, prompt système, types couverts, modèle préféré)."""
+
+    queryset = Agent.objects.select_related("default_model")
+    serializer_class = AgentSerializer
 
 
 class RoutingView(APIView):

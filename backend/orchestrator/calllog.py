@@ -5,7 +5,7 @@ import time
 from django.conf import settings
 from django.db.models import F
 
-from . import connectors
+from . import artifacts, connectors
 from .costs import cost
 from .models import Basket, CallLog, CallRole, Mission
 
@@ -50,6 +50,7 @@ def logged_call(*, mission_id, role, model, system, prompt, subtask_id=None, jso
         res = connectors.call(
             model.basket, model.name, system, prompt,
             json_schema=json_schema, effort=effort, num_ctx=model.context_length,
+            workdir=artifacts.area(mission_id, "work") if model.name.startswith("comfy:") else None,
         )
     except connectors.ConnectorError as e:
         entry.ok = False
@@ -62,6 +63,6 @@ def logged_call(*, mission_id, role, model, system, prompt, subtask_id=None, jso
     entry.tokens_in, entry.tokens_out, entry.cost_usd = res.tokens_in, res.tokens_out, c
     entry.duration_ms = int((time.monotonic() - started) * 1000)
     entry.save()
-    if model.basket == Basket.CLAUDE and role in (CallRole.PLAN, CallRole.REVIEW):
+    if model.basket == Basket.CLAUDE and role in (CallRole.PLAN, CallRole.REVIEW, CallRole.ASSEMBLE):
         Mission.objects.filter(pk=mission_id).update(claude_cost=F("claude_cost") + c)
     return res, c, entry

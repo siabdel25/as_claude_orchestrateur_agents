@@ -29,6 +29,10 @@ export default {
   calls: (params) => http.get("calls/", { params }),
   call: (id) => http.get(`calls/${id}/`),
   stats: () => http.get("stats/"),
+  agents: () => http.get("agents/"),
+  saveAgent: (a) => (a.id ? http.patch(`agents/${a.id}/`, a) : http.post("agents/", a)),
+  removeAgent: (id) => http.delete(`agents/${id}/`),
+  missionFiles: (id) => http.get(`missions/${id}/files/`),
   models: () => http.get("models/"),
   saveModel: (m) => (m.id ? http.patch(`models/${m.id}/`, m) : http.post("models/", m)),
   deleteModel: (id) => http.delete(`models/${id}/`),
@@ -39,4 +43,11 @@ export function exportUrl(fmt, filters = {}) {
   const params = new URLSearchParams({ fmt });
   for (const [k, v] of Object.entries(filters)) if (v !== "" && v != null) params.set(k, v);
   return `/api/calls/export/?${params}`;
+}
+
+/** Lien de téléchargement (ou d'affichage, inline=true) d'un fichier de mission. */
+export function fileUrl(missionId, path, inline = false) {
+  const params = new URLSearchParams({ path });
+  if (inline) params.set("inline", "1");
+  return `/api/missions/${missionId}/files/download/?${params}`;
 }

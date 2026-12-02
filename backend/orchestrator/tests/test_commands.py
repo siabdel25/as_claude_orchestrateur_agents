@@ -39,7 +39,7 @@ def test_repository_routing_file_is_valid():
 
 
 def test_run_mission_cli(baskets, llm):
-    llm.push("claude", PLAN, OK, OK)
+    llm.push("claude", PLAN, OK, OK, "livrable")
     llm.push("local", "tests", "résumé")
     out = StringIO()
     call_command("run_mission", "Mission CLI", "--yes", stdout=out)

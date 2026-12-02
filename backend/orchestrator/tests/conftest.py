@@ -27,6 +27,19 @@ def routing_file(tmp_path, settings):
     routing_config.reset_cache()
 
 
+@pytest.fixture(autouse=True)
+def isolated_artifacts(tmp_path, settings):
+    """Fichiers des missions et workflows dans un dossier temporaire ; état GPU remis à zéro."""
+    from orchestrator.connectors import gpu
+
+    settings.ARTIFACTS_DIR = str(tmp_path / "artifacts")
+    settings.WORKFLOWS_DIR = str(tmp_path / "workflows")
+    settings.COMFY_URL = ""
+    gpu.reset()
+    yield
+    gpu.reset()
+
+
 @pytest.fixture
 def baskets(db):
     return {
@@ -65,9 +78,9 @@ class FakeLLM:
         self.queues[basket].extend(items)
         return self
 
-    def __call__(self, basket, model, system, prompt, *, json_schema=None, effort=None, num_ctx=None):
+    def __call__(self, basket, model, system, prompt, *, json_schema=None, effort=None, num_ctx=None, workdir=None):
         self.calls.append(
-            {"basket": basket, "model": model, "system": system, "prompt": prompt, "schema": json_schema, "num_ctx": num_ctx}
+            {"basket": basket, "model": model, "system": system, "prompt": prompt, "schema": json_schema, "num_ctx": num_ctx, "workdir": workdir}
         )
         if not self.queues[basket]:
             raise AssertionError(f"Appel inattendu au panier {basket} ({model})")

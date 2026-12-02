@@ -10,7 +10,7 @@ from .connectors.ollama import base_url as ollama_base_url
 from .costs import mission_spent, money
 from .models import Basket, CallLog, Mission, MissionStatus
 
-ACTIVE = [MissionStatus.PLANNING, MissionStatus.PLANNED, MissionStatus.RUNNING]
+ACTIVE = [MissionStatus.PLANNING, MissionStatus.PLANNED, MissionStatus.RUNNING, MissionStatus.ASSEMBLING]
 
 
 def gpu_state():
@@ -28,6 +28,20 @@ def gpu_state():
         state["loaded"].append({"name": m.get("name") or m.get("model"), "vram_mb": vram, "expires_at": m.get("expires_at")})
         state["vram_used_mb"] += vram
     return state
+
+
+def comfy_state():
+    """ComfyUI : désactivé, injoignable, ou VRAM vue par ComfyUI (/system_stats)."""
+    if not settings.COMFY_URL:
+        return {"status": "disabled"}
+    try:
+        r = httpx.get(f"{settings.COMFY_URL.rstrip('/')}/system_stats", timeout=2.0)
+        r.raise_for_status()
+        device = (r.json().get("devices") or [{}])[0]
+    except (httpx.HTTPError, ValueError):
+        return {"status": "unreachable"}
+    total, free = int(device.get("vram_total") or 0), int(device.get("vram_free") or 0)
+    return {"status": "ok", "vram_total_mb": total // 2**20, "vram_free_mb": free // 2**20}
 
 
 def spent_today():
@@ -48,4 +62,6 @@ def dashboard():
          "done": m.subtasks.filter(status="done").count()}
         for m in Mission.objects.filter(status__in=ACTIVE).prefetch_related("subtasks")[:20]
     ]
-    return {"counts": counts, "active": active, "spent_today": spent_today(), "gpu": gpu_state()}
+    gpu = gpu_state()
+    gpu["comfy"] = comfy_state()
+    return {"counts": counts, "active": active, "spent_today": spent_today(), "gpu": gpu}
