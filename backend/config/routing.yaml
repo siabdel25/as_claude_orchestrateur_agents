@@ -5,6 +5,7 @@
 # Type de sous-tâche -> panier de départ
 rules:
   architecture: claude
+  image: local
   big_context: cloud
   code: local
   docs: local
@@ -36,3 +37,5 @@ baskets:
   local:
     - {name: "qwen3.5:9b", cost_in: 0, cost_out: 0, priority: 10, num_ctx: 65536, active: true}
     - {name: "qwen2.5-coder:14b", cost_in: 0, cost_out: 0, priority: 20, num_ctx: 16384, active: true}
+    # ComfyUI (sur l'hôte) : workflow config/workflows/z-image-turbo.json, types média uniquement.
+    - {name: "comfy:z-image-turbo", cost_in: 0, cost_out: 0, priority: 50, active: true}

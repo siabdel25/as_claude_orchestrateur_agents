@@ -67,15 +67,18 @@ def test_parse_agent_file_errors(text, message):
 
 def test_import_repository_agents(baskets):
     AIModel.objects.create(name="qwen2.5-coder:14b", basket="local")
+    AIModel.objects.create(name="comfy:z-image-turbo", basket="local")
     out = StringIO()
     call_command("import_agents", str(REPO_AGENTS), stdout=out)
-    assert Agent.objects.count() == 7
+    assert Agent.objects.count() == 8
+    img = Agent.objects.get(slug="image-maker")
+    assert img.kinds == ["image"] and img.default_model.name == "comfy:z-image-turbo"
     tw = Agent.objects.get(slug="test-writer")
     assert tw.kinds == ["tests"] and tw.default_model.name == "qwen2.5-coder:14b"
     assert Agent.objects.get(slug="frontend-dev").default_model is None
-    assert "7 créé(s)" in out.getvalue()
+    assert "8 créé(s)" in out.getvalue()
     call_command("import_agents", str(REPO_AGENTS), stdout=StringIO())  # idempotent
-    assert Agent.objects.count() == 7
+    assert Agent.objects.count() == 8
 
 
 def test_import_if_empty_preserves_ui_edits(baskets):

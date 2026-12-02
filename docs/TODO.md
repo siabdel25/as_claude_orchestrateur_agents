@@ -41,10 +41,11 @@ Mis à jour à chaque étape terminée et inclus dans chaque commit. Voir aussi 
 
 ## Semaine 4 — Extensions (commit « Semaine 4 »)
 - [x] Connecteur ComfyUI (`comfy:<workflow>`, marqueurs `{{prompt}}` / `{{seed}}`), types média réservés à ComfyUI, fichiers dans `artifacts/<client>/<mission>/work/`, bascule GPU Ollama ↔ ComfyUI, état au tableau de bord, fichiers de mission (liste, aperçu, téléchargement sécurisé) — testé avec un ComfyUI simulé
-- [ ] **ComfyUI réel** : bloqué en attente de l'utilisateur — `nvidia-container-toolkit` absent de l'hôte (ou ComfyUI sur l'hôte), téléchargement de l'image (~6,5 Go) et des modèles (Z-Image-Turbo 6B ou FLUX.2 [klein] 4B, Wan 2.2 TI2V 5B) à valider, puis premier workflow exporté
+- [x] **ComfyUI réel sur l'hôte** (choix de l'utilisateur) : v0.47.1 dans `~/ComfyUI`, PyTorch cu126 (pilote 550 OK), service systemd utilisateur écoutant 127.0.0.1 et 172.17.0.1 ; Z-Image-Turbo int8 + encodeur Qwen3 4B fp8 + VAE (11,3 Go, tailles vérifiées) ; workflow `z-image-turbo.json`, modèle `comfy:z-image-turbo`, agent `image-maker` ; ~35 s par image ; bascule GPU vérifiée dans les deux sens
+- [ ] Vidéo (Wan 2.2 TI2V 5B) et musique (ACE-Step 1.5) : modèles non téléchargés (accord de l'utilisateur à demander ; espace disque : 14 Go libres sur /home)
 - [x] Bibliothèque d'agents (format `.claude/agents/*.md`), commandes `import_agents` / `export_agents` (`--if-empty` au démarrage), 7 agents d'exemple dans `backend/config/agents/`, vue Agents, agent modifiable dans le plan
 - [x] Exécution parallèle respectant `depends_on` (résultats transmis, cycles refusés, mission en pause si une dépendance échoue, reprise par relance), assemblage final par Claude (`role="assemble"`, repli : résultats mis bout à bout), livrable affiché
-- [ ] `docker compose --profile comfy up` complet avec ComfyUI (après le point précédent)
+- [x] Pile complète vérifiée sous Docker avec ComfyUI sur l'hôte : mission image (ComfyUI) puis texte (Ollama) dans la file `gpu`, image affichée dans la vue mission
 
 ## Semaine 5 — Domaines, fichiers, outils, authentification, qualité (ajouts du cahier du 2026-12-02)
 
@@ -129,7 +130,9 @@ Mis à jour à chaque étape terminée et inclus dans chaque commit. Voir aussi 
 - `run` lance toutes les sous-tâches sans attendre leurs dépendances (prévu semaine 4) ; la ligne de commande respecte l'ordre.
 - Le budget est vérifié avant chaque appel : un seul appel peut le dépasser légèrement.
 - VRAM affichée : modèles Ollama + VRAM vue par ComfyUI quand il est joignable.
-- `nvidia-container-toolkit` absent de l'hôte : le service `comfyui` (profil `comfy`) ne peut pas encore accéder au GPU. Pilote NVIDIA 550 (CUDA 12.4) : images `cu130` exclues, `cu126-slim` retenue (compatibilité mineure CUDA 12, à confirmer au premier lancement).
+- `nvidia-container-toolkit` absent de l'hôte : le service `comfyui` (profil `comfy`) ne peut pas accéder au GPU ; ComfyUI tourne donc sur l'hôte. Pilote NVIDIA 550 (CUDA 12.4) : PyTorch cu126 fonctionne (compatibilité mineure CUDA 12 vérifiée).
+- ComfyUI garde aussi sa propre copie des images dans `~/ComfyUI/output/harness/` (pas d'API de suppression) : à nettoyer de temps en temps.
+- Espace disque : 14 Go libres sur /home après l'installation de ComfyUI (8,1 Go d'environnement Python + 11,3 Go de modèles).
 - Résultats ComfyUI validés sans relecture par Claude (pas de texte à relire) ; validation visuelle par Claude prévue avec le domaine Visuels produits (P3).
 - Avant un job ComfyUI, tous les modèles Ollama chargés sont déchargés, y compris ceux d'autres applications de l'hôte.
 - Espace de fichiers : client « default » en attendant les clients (semaine 5, A6).

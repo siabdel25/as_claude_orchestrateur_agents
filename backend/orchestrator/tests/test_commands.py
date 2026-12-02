@@ -36,6 +36,8 @@ def test_repository_routing_file_is_valid():
     cfg = validate(yaml.safe_load((Path(__file__).resolve().parents[2] / "config" / "routing.yaml").read_text()))
     assert cfg["baskets"]["claude"][0]["name"] == "claude-opus-5-5"
     assert cfg["fallback"] == ["local", "cloud", "claude"]
+    comfy = [m for m in cfg["baskets"]["local"] if m["name"].startswith("comfy:")]
+    assert comfy and (Path(__file__).resolve().parents[2] / "config" / "workflows" / "z-image-turbo.json").is_file()
 
 
 def test_run_mission_cli(baskets, llm):

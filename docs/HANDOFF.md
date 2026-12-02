@@ -1,27 +1,23 @@
 # HANDOFF — Harness
 
-_Dernière mise à jour : 2026-12-02, fin de semaine 4 (sauf ComfyUI réel, en attente de l'utilisateur)._
+_Dernière mise à jour : 2026-12-02, semaine 4 terminée (ComfyUI réel sur l'hôte)._
 
 ## Où on en est
 
 - Semaines 1 à 4 commitées. Tests : 177 pytest, 24 Vitest.
-- Semaine 4 vérifiée sous Docker avec Ollama réel : agents attribués au plan et utilisés à l'exécution (prompt système
-  + modèle préféré : `coder` → qwen2.5-coder:14b), sous-tâche dépendante retenue tant que ses dépendances ne sont pas
-  validées, mission mise en pause avec message explicite, fichiers de mission affichés, chemins hors mission refusés (400).
-- **ComfyUI réel non lancé** : `nvidia-container-toolkit` absent de l'hôte ; image (~6,5 Go) et modèles à télécharger
-  avec l'accord de l'utilisateur. Le connecteur est testé avec un ComfyUI simulé.
-- **Huit points A1–A8 attendent l'arbitrage de l'utilisateur** (`docs/TODO.md`). Ne pas toucher au code qu'ils concernent avant sa réponse.
+- ComfyUI v0.47.1 installé **sur l'hôte** (choix de l'utilisateur) : `~/ComfyUI`, service `systemctl --user` `comfyui`,
+  écoute 127.0.0.1 et 172.17.0.1 (pont Docker). Z-Image-Turbo int8 téléchargé (11,3 Go, tailles vérifiées).
+  Vérifié : image générée en ~35 s via le connecteur, puis mission image + texte sous Docker (file `gpu`),
+  Ollama déchargé avant ComfyUI et ComfyUI libéré (190 Mo restants) avant Ollama.
+- **Huit points A1–A8 attendent toujours l'arbitrage de l'utilisateur** (`docs/TODO.md`). Ne pas toucher au code qu'ils concernent avant sa réponse.
 
 ## Prochaine étape précise
 
-1. Obtenir de l'utilisateur : (a) ComfyUI en conteneur (installer `nvidia-container-toolkit` : `sudo` requis) ou sur l'hôte ;
-   (b) accord pour télécharger l'image `yanwk/comfyui-boot:cu126-slim` et un premier modèle image (Z-Image-Turbo 6B ou
-   FLUX.2 [klein] 4B) ; (c) réponses A1–A8.
-2. Si ComfyUI est prêt : `docker compose --profile comfy up -d` (ou ComfyUI hôte), concevoir un workflow image dans
-   http://localhost:8188, l'exporter au format API dans `backend/config/workflows/<nom>.json` avec `{{prompt}}`, ajouter
-   `comfy:<nom>` au panier local, mission de test « image » ; vérifier la bascule GPU (Ollama déchargé, `/free` ComfyUI)
-   et la VRAM au tableau de bord. Cocher la dernière case de la semaine 4.
-3. Puis semaine 5 dans l'ordre du cahier : P1 domaine Documents (dépend de A1, A2, A3, A4, A6).
+1. Obtenir les réponses A1–A8 (en particulier A1, A2, A3, A4, A6 pour le domaine Documents).
+2. Semaine 5, P1 — domaine Documents de bout en bout : dépôt de PDF (interface, API, `run_mission --input`),
+   outils PyMuPDF / OCRmyPDF, modèle local de compréhension (glm-ocr ou minicpm-v4.5, déjà installés), relecture
+   par Claude, livrable dans `output/`.
+3. Optionnel, avec accord : modèles vidéo (Wan 2.2 TI2V 5B) et musique (ACE-Step 1.5) — attention à l'espace disque (14 Go libres).
 
 ## Décisions et raisons
 
@@ -56,6 +52,11 @@ _Dernière mise à jour : 2026-12-02, fin de semaine 4 (sauf ComfyUI réel, en a
 - **Assemblage** : une seule sous-tâche → pas d'appel à Claude ; sans Claude → résultats mis bout à bout (livrable toujours disponible).
 - **Workflows ComfyUI génériques** : marqueurs `{{prompt}}` / `{{seed}}` plutôt que des numéros de nœuds codés en dur
   (le cahier utilisait `wf["6"]`, propre à un workflow donné).
+- **ComfyUI sur l'hôte plutôt qu'en conteneur** (choix de l'utilisateur ; `nvidia-container-toolkit` absent), comme Ollama.
+  Écoute limitée à 127.0.0.1 et 172.17.0.1 car ComfyUI n'a pas d'authentification. Le service redémarre seul si
+  docker0 n'existe pas encore au démarrage (`Restart=on-failure`).
+- **Z-Image-Turbo en int8** (template officiel `image_z_image_turbo_int8`) plutôt que bf16 : 11,3 Go au lieu de 19 Go,
+  diffusion 5,8 Go + encodeur 5,3 Go chargés l'un après l'autre sur 12 Go ; nvfp4 exclu (cartes Blackwell uniquement).
 - **Pas de sous-agents** jusqu'ici : les tâches restaient séquentielles et le coût de relance de contexte dépassait le gain.
 
 ## Pièges rencontrés (à ne pas réintroduire)

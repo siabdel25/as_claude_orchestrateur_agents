@@ -129,10 +129,25 @@ résultat est le livrable). Sans Claude (budget atteint, clé absente), le livra
   `artifacts/<client>/<mission>/work/` et s'affichent dans la vue mission (aperçu, téléchargement).
 - Une seule charge sur la carte : avant un job ComfyUI, les modèles Ollama sont déchargés (`keep_alive: 0`) ;
   avant un appel Ollama, ComfyUI libère sa VRAM (`/free`).
-- Deux façons de lancer ComfyUI :
-  - conteneur : `docker compose --profile comfy up -d` (image `yanwk/comfyui-boot:cu126-slim`, compatible avec le
-    pilote NVIDIA 550 / CUDA 12.4), `COMFY_URL=http://comfyui:8188` ; **prérequis : `nvidia-container-toolkit`** ;
-  - sur l'hôte, comme Ollama : `COMFY_URL=http://host.docker.internal:8188`.
+- **Installation retenue : ComfyUI sur l'hôte**, comme Ollama (`COMFY_URL=http://host.docker.internal:8188`) :
+
+  ```bash
+  git clone --depth 1 --branch v0.47.1 https://github.com/comfyanonymous/ComfyUI ~/ComfyUI
+  cd ~/ComfyUI && python3 -m venv .venv
+  .venv/bin/pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu126  # pilote 550 OK
+  .venv/bin/pip install -r requirements.txt
+  # service utilisateur : ~/.config/systemd/user/comfyui.service, écoute 127.0.0.1 (navigateur) et 172.17.0.1 (pont
+  # Docker = host.docker.internal) — jamais le réseau local : ComfyUI n'a pas d'authentification
+  systemctl --user enable --now comfyui
+  ```
+
+  Modèle installé : **Z-Image-Turbo** (Apache 2.0), variante int8 du template officiel ComfyUI — 11,3 Go dans
+  `~/ComfyUI/models/` : `diffusion_models/z_image_turbo_int8_convrot.safetensors`,
+  `text_encoders/qwen_3_4b_fp8_mixed.safetensors`, `vae/ae.safetensors` (dépôt `Comfy-Org/Z-Image-Turbo`).
+  Workflow `backend/config/workflows/z-image-turbo.json` (8 étapes, 1024×1024), modèle `comfy:z-image-turbo`,
+  agent `image-maker` (type `image`). Mesuré sur la RTX 3060 : **~35 s par image**, chargement compris.
+- Variante conteneur : `docker compose --profile comfy up -d` (image `yanwk/comfyui-boot:cu126-slim`),
+  `COMFY_URL=http://comfyui:8188` ; prérequis : `nvidia-container-toolkit` (absent sur cette machine).
 
 ## Journal et coûts
 

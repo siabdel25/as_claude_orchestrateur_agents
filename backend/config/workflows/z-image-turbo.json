@@ -1,0 +1,18 @@
+{
+  "28": {"class_type": "UNETLoader", "_meta": {"title": "Z-Image-Turbo int8"},
+         "inputs": {"unet_name": "z_image_turbo_int8_convrot.safetensors", "weight_dtype": "default"}},
+  "30": {"class_type": "CLIPLoader", "_meta": {"title": "Qwen3 4B fp8 (encodeur de texte)"},
+         "inputs": {"clip_name": "qwen_3_4b_fp8_mixed.safetensors", "type": "lumina2", "device": "default"}},
+  "29": {"class_type": "VAELoader", "inputs": {"vae_name": "ae.safetensors"}},
+  "27": {"class_type": "CLIPTextEncode", "_meta": {"title": "Prompt"},
+         "inputs": {"text": "{{prompt}}", "clip": ["30", 0]}},
+  "33": {"class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["27", 0]}},
+  "11": {"class_type": "ModelSamplingAuraFlow", "inputs": {"model": ["28", 0], "shift": 3}},
+  "13": {"class_type": "EmptySD3LatentImage", "inputs": {"width": 1024, "height": 1024, "batch_size": 1}},
+  "3": {"class_type": "KSampler",
+        "inputs": {"seed": "{{seed}}", "steps": 8, "cfg": 1, "sampler_name": "res_multistep", "scheduler": "simple",
+                   "denoise": 1, "model": ["11", 0], "positive": ["27", 0], "negative": ["33", 0],
+                   "latent_image": ["13", 0]}},
+  "8": {"class_type": "VAEDecode", "inputs": {"samples": ["3", 0], "vae": ["29", 0]}},
+  "9": {"class_type": "SaveImage", "inputs": {"filename_prefix": "harness/z-image-turbo", "images": ["8", 0]}}
+}
