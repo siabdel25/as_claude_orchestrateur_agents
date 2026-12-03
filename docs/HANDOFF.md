@@ -1,6 +1,6 @@
 # HANDOFF — Harness
 
-_Dernière mise à jour : 2026-12-02, semaine 5 — P1 (Documents) et P2 (authentification, missions de référence) faites._
+_Dernière mise à jour : 2026-12-03, semaine 5 — P1 (Documents, y compris modèles de mission) et P2 (authentification, missions de référence) faites._
 
 ## Où on en est
 
@@ -20,6 +20,14 @@ _Dernière mise à jour : 2026-12-02, semaine 5 — P1 (Documents) et P2 (authen
   Mesuré réellement : qwen3.5:9b 100 % en 11 s, qwen2.5-coder:14b 100 % en 48 s (2 exécutions gardées en base comme
   référence). Défauts trouvés et corrigés : un modèle recopiait ses entrées comme fichiers de sortie (noms de fichiers
   désormais imposés par le schéma JSON) ; fichiers rangés par client de la mission. Tests : 231 pytest, 31 Vitest.
+
+- **P1 terminée (2026-12-03)** : dernier point = modèles de mission par domaine (`Domain.templates`, migration 0010,
+  clé `templates` des YAML, validation `clean_templates`, sélecteur sur la création de mission, liste sur la page
+  Domaines). 4 modèles pour Documents. Tests : 232 pytest, 32 Vitest. Les modèles ne s'éditent que dans le YAML
+  (l'interface les affiche, la sauvegarde d'un domaine ne les touche pas).
+- **Pilote NVIDIA** : toujours en 550 (Debian n'offre que du 550). Script de mise à jour prêt dans le scratchpad
+  (dépôt NVIDIA, `nvidia-open`), à lancer par l'utilisateur avec sudo puis redémarrage ; ensuite remettre
+  `generate_audio_codes: true` dans `ace-step-music.json` et retester la musique.
 
 ## Prochaine étape précise
 

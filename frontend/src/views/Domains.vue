@@ -61,6 +61,16 @@
               </div>
               <button type="button" class="btn btn-sm btn-link p-0" @click="rules.push({ kind: '', basket: 'local' })">+ règle</button>
 
+              <h2 class="h6 mt-3">Modèles de mission</h2>
+              <p v-if="!(draft.templates || []).length" class="small text-secondary mb-1">
+                Aucun. Ils se définissent dans le fichier YAML du domaine (clé <code>templates</code>).
+              </p>
+              <ul v-else class="small mb-1 ps-3">
+                <li v-for="t in draft.templates" :key="t.slug">
+                  <strong>{{ t.name }}</strong><span v-if="t.description" class="text-secondary"> — {{ t.description }}</span>
+                </li>
+              </ul>
+
               <h2 class="h6 mt-3">Agents du domaine</h2>
               <p class="small text-secondary mb-1">Aucun coché : tous les agents sont utilisables.</p>
               <div v-for="a in agents" :key="a.id" class="form-check">

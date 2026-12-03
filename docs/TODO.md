@@ -52,7 +52,7 @@ Mis à jour à chaque étape terminée et inclus dans chaque commit. Voir aussi 
 > Les points marqués ⚠ modifient du code déjà livré ; leurs arbitrages (A1–A8) sont tranchés par le cahier des charges (voir plus bas).
 >
 > **Ordre fixé par le cahier (« Priorités après la semaine 4 ») : un domaine de bout en bout avant d'en ouvrir d'autres.**
-> - P1 — Domaine Documents (PDF) : dépôt de PDF, outils classiques (PyMuPDF, OCRmyPDF), un modèle local pour comprendre et
+> - **P1 — FAIT** (2026-12-03). Domaine Documents (PDF) : dépôt de PDF, outils classiques (PyMuPDF, OCRmyPDF), un modèle local pour comprendre et
 >   structurer, relecture par Claude, livrable dans `output/` → sous-ensemble de « Domaines », « Fichiers » et « Outils ».
 > - P2 — Sécurité et qualité : authentification, missions de référence.
 > - P3 — Domaines supplémentaires : visuels produits avec ComfyUI, puis les autres.
@@ -65,8 +65,8 @@ Mis à jour à chaque étape terminée et inclus dans chaque commit. Voir aussi 
 - [x] Modèles `Client`, `Domain`, `DomainModel` (agents, modèles préférés dans l'ordre, règles, confidentialité) ; API `/api/clients/`, `/api/domains/` ; `import_domains` (`--if-empty` au démarrage) ; domaine `documents` versionné dans `backend/config/domains/`
 - [x] Client et domaine sur `Mission` (client « default » si absent ; non modifiables après création)
 - [x] Interface : sélecteur client (+ nouveau client) et domaine à la création de mission ; page Domaines (règles, agents, préférences ordonnées, données locales)
-- [ ] Modèles de mission prêts à l'emploi par domaine
-- [~] Domaines de départ : **Documents fait et testé réellement** (2 factures, outils + glm-ocr + qwen3.5) ; Visuels produits et Code à faire (P3)
+- [x] Modèles de mission prêts à l'emploi par domaine : clé `templates` du YAML (champ `Domain.templates`, validé par l'API), 4 modèles pour Documents (facture → JSON, résumé, OCR d'un scanné, texte brut) ; sélecteur à la création de mission (pré-remplit la demande, indique les fichiers à joindre), liste en lecture seule sur la page Domaines
+- [x] Domaines de départ P1 : **Documents fait et testé réellement** (2 factures, outils + glm-ocr + qwen3.5) ; Visuels produits et Code restent à faire (P3)
 - [x] Planification limitée aux agents du domaine ; outils et fichiers fournis au planificateur
 - [x] Règles et modèles préférés du domaine prioritaires sur `routing.yaml` ; domaine sans cloud → jamais OpenRouter
 
@@ -92,7 +92,7 @@ Mis à jour à chaque étape terminée et inclus dans chaque commit. Voir aussi 
 ### Outils classiques (sans modèle d'IA) (P1 : PyMuPDF, OCRmyPDF ; le reste ensuite)
 - [x] Exécutant de type « outil » (panier `tool`, `orchestrator/tools.py`), rattachable aux domaines via leurs modèles préférés ; pas de relecture Claude (mécanique) ; file `celery`
 - [x] Ordre du routeur : outil → local → cloud → Claude (outil seulement pour les types qu'il couvre)
-- [~] Outils de départ : `pdf_text` (pdfplumber, MIT — PyMuPDF écarté car AGPL) et `pdf_ocr` (OCRmyPDF + Tesseract fra/eng) faits ; Docling / Camelot, rembg / Pillow, ImageMagick, ffmpeg, ruff / black / pytest à faire
+- [x] Outils de départ pour P1 : `pdf_text` (pdfplumber, MIT — PyMuPDF écarté car AGPL) et `pdf_ocr` (OCRmyPDF + Tesseract fra/eng) faits. Hors P1, à faire ensuite : Docling / Camelot, rembg / Pillow, ImageMagick, ffmpeg, ruff / black / pytest
 - [x] Liste des outils fournie au planificateur, à choisir en priorité pour les étapes mécaniques
 - [ ] Suggestion d'un paquet Python par Claude, installation validée par l'utilisateur ⚠ A5
 

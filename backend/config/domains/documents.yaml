@@ -18,3 +18,34 @@ preferred:
   - "glm-ocr:latest"
   - "minicpm-v4.5:latest"
   - "qwen3.5:9b"
+# Modèles de mission prêts à l'emploi : proposés à la création d'une mission de ce domaine
+# (le texte pré-remplit la demande ; `inputs` indique quels fichiers joindre).
+templates:
+  - slug: extraire-facture
+    name: Extraire les champs d'une facture
+    description: Numéro, date, fournisseur, client, lignes, totaux HT / TVA / TTC en JSON, un fichier par facture.
+    inputs: Une ou plusieurs factures (PDF natif ou scanné)
+    prompt: >-
+      Pour chaque facture jointe, extrais en JSON les champs suivants : numéro de facture, date, fournisseur,
+      client, lignes (désignation, quantité, prix unitaire), total HT, TVA, total TTC, devise.
+      Écris un fichier JSON par facture dans les livrables ; les valeurs absentes restent à null.
+  - slug: resumer-document
+    name: Résumer un document
+    description: Résumé structuré (objet, points clés, dates et montants, actions à mener).
+    inputs: Un document PDF ou texte
+    prompt: >-
+      Lis le document joint et rédige un résumé en français : objet du document, points clés,
+      dates et montants importants, actions à mener. Livre-le dans un fichier résume.md.
+  - slug: ocr-pdf-scanne
+    name: Rendre un PDF scanné interrogeable (OCR)
+    description: OCRmyPDF (fra + eng) puis extraction du texte, sans modèle d'IA quand l'outil suffit.
+    inputs: Un ou plusieurs PDF scannés
+    prompt: >-
+      Applique l'OCR aux PDF scannés joints pour les rendre interrogeables, puis extrais leur texte brut.
+      Livre le PDF avec couche de texte et un fichier texte par document.
+  - slug: texte-brut-pdf
+    name: Extraire le texte d'un PDF
+    description: Texte natif page par page, sans IA.
+    inputs: Un ou plusieurs PDF natifs
+    prompt: >-
+      Extrais le texte brut de chaque PDF joint, page par page, et livre un fichier texte par document.

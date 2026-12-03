@@ -1,6 +1,7 @@
 import { flushPromises, mount, RouterLinkStub } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import api, { http, zipUrl } from "../api";
+import Dashboard from "../views/Dashboard.vue";
 import Domains from "../views/Domains.vue";
 import SubTaskCard from "../components/SubTaskCard.vue";
 
@@ -61,5 +62,37 @@ describe("SubTaskCard — fichiers", () => {
     await input.trigger("change");
     await flushPromises();
     expect(spy).toHaveBeenCalledWith(5, { inputs: ["input/a.pdf", "input/b.pdf"] });
+  });
+});
+
+describe("Modèles de mission", () => {
+  it("proposés selon le domaine, pré-remplissent la demande et repartent avec la mission", async () => {
+    vi.spyOn(api, "missions").mockResolvedValue({ data: [] });
+    vi.spyOn(api, "dashboard").mockResolvedValue({ data: { gpu: null, spent_today: {}, active: [] } });
+    vi.spyOn(api, "stats").mockResolvedValue({ data: { models: [] } });
+    vi.spyOn(api, "clients").mockResolvedValue({ data: [{ slug: "default", name: "default" }] });
+    vi.spyOn(api, "domains").mockResolvedValue({ data: [
+      { slug: "documents", name: "Documents", active: true, cloud_allowed: false, templates: [
+        { slug: "resumer", name: "Résumer", description: "Résumé court", inputs: "Un PDF", prompt: "Résume le document." },
+      ] },
+      { slug: "code", name: "Code", active: true, cloud_allowed: true, templates: [] },
+    ] });
+    const create = vi.spyOn(api, "createMission").mockResolvedValue({ data: { id: 9 } });
+    const w = mount(Dashboard, { global: { stubs, mocks: { $router: { push: vi.fn() } } } });
+    await flushPromises();
+    expect(w.find("#template").exists()).toBe(false); // domaine général : pas de modèle
+    await w.find("#domain").setValue("code");
+    expect(w.find("#template").exists()).toBe(false);
+    await w.find("#domain").setValue("documents");
+    await w.find("#template").setValue("resumer");
+    expect(w.find("textarea").element.value).toBe("Résume le document.");
+    expect(w.text()).toContain("À joindre : Un PDF");
+    await w.find("#domain").setValue("code");
+    await w.find("#domain").setValue("documents");
+    expect(w.find("#template").element.value).toBe(""); // changer de domaine réinitialise le choix
+    await w.find("#template").setValue("resumer");
+    await w.find("form").trigger("submit");
+    await flushPromises();
+    expect(create.mock.calls[0][0]).toMatchObject({ prompt: "Résume le document.", domain: "documents" });
   });
 });

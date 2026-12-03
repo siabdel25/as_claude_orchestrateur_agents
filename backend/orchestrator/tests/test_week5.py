@@ -314,6 +314,8 @@ def test_import_repository_domain(baskets, tool_models):
     assert sorted(d.agents.values_list("slug", flat=True)) == ["extractor", "ocr-reader", "summarizer"]
     assert [p.model.name for p in d.preferred.all()][:3] == ["tool:pdf_text", "tool:pdf_ocr", "glm-ocr:latest"]
     assert "minicpm-v4.5:latest" in out.getvalue()  # absent des paniers du test : signalé
+    assert [t["slug"] for t in d.templates][:2] == ["extraire-facture", "resumer-document"]
+    assert all(t["name"] and t["prompt"] for t in d.templates)
     call_command("import_domains", "--if-empty", stdout=out)
     assert "import ignoré" in out.getvalue()
 
@@ -358,3 +360,15 @@ def test_files_stored_under_mission_client(db, admin_user):
     m = Mission.objects.create(prompt="x", client=acme, owner=admin_user)
     assert artifacts.mission_dir(m.pk).parts[-2:] == ("acme", str(m.pk))
     assert artifacts.mission_dir(999999).parts[-2] == "default"
+
+
+def test_domain_templates_api(api, baskets):
+    tpl = [{"name": "Résumé court", "prompt": "Résume le document."}, {"slug": "autre", "name": "Autre", "prompt": "x"}]
+    r = api.post("/api/domains/", {"slug": "docs", "name": "Docs", "templates": tpl}, format="json")
+    assert r.status_code == 201, r.json()
+    assert [t["slug"] for t in r.json()["templates"]] == ["resume-court", "autre"]
+    did = r.json()["id"]
+    # une modification sans « templates » (page Domaines) les conserve
+    assert len(api.patch(f"/api/domains/{did}/", {"name": "Docs 2"}, format="json").json()["templates"]) == 2
+    for bad in ([{"name": "Sans consigne"}], [{"name": "A", "prompt": "x"}, {"name": "A", "prompt": "y"}], "texte", [3]):
+        assert api.patch(f"/api/domains/{did}/", {"templates": bad}, format="json").status_code == 400

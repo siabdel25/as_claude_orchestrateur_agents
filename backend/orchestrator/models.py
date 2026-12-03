@@ -111,6 +111,10 @@ class Domain(models.Model):
     cloud_allowed = models.BooleanField(
         default=True, help_text="Faux : aucune sous-tâche ni aucun fichier du domaine ne part vers OpenRouter"
     )
+    templates = models.JSONField(
+        default=list, blank=True,
+        help_text="Modèles de mission prêts à l'emploi : [{slug, name, description, prompt, inputs}]",
+    )
     active = models.BooleanField(default=True)
     source = models.CharField(max_length=255, blank=True)
     updated_at = models.DateTimeField(auto_now=True)

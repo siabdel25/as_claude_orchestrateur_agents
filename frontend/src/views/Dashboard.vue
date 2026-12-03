@@ -5,6 +5,17 @@
         <div class="card-body">
           <h1 class="h5 mb-3">Nouvelle mission</h1>
           <form @submit.prevent="create">
+            <div v-if="templates.length" class="mb-2">
+              <label class="form-label small text-secondary mb-0" for="template">Modèle de mission</label>
+              <select id="template" v-model="template" class="form-select form-select-sm" @change="applyTemplate">
+                <option value="">Demande libre</option>
+                <option v-for="t in templates" :key="t.slug" :value="t.slug">{{ t.name }}</option>
+              </select>
+              <div v-if="currentTemplate" class="small text-secondary mt-1">
+                {{ currentTemplate.description }}
+                <span v-if="currentTemplate.inputs"> · À joindre : {{ currentTemplate.inputs }}</span>
+              </div>
+            </div>
             <textarea
               v-model="prompt"
               class="form-control mb-3"
@@ -138,7 +149,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import api, { errorMessage } from "../api";
 import { BASKETS, shortDate, usd } from "../format";
@@ -161,8 +172,19 @@ const domains = ref([]);
 const client = ref("default");
 const newClient = ref("");
 const domain = ref("");
+const template = ref("");
 const files = ref([]);
 const fileInput = ref(null);
+
+const templates = computed(() => domains.value.find((d) => d.slug === domain.value)?.templates || []);
+const currentTemplate = computed(() => templates.value.find((t) => t.slug === template.value));
+
+function applyTemplate() {
+  if (currentTemplate.value) prompt.value = currentTemplate.value.prompt;
+}
+watch(domain, () => {
+  template.value = ""; // les modèles dépendent du domaine
+});
 
 function pickFiles(e) {
   files.value = [...(e.target.files || [])];

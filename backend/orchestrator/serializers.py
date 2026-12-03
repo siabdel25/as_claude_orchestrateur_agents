@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from django.utils.text import slugify
 from rest_framework import serializers
 
 from . import router
@@ -204,6 +205,28 @@ class ClientSerializer(serializers.ModelSerializer):
         extra_kwargs = {"slug": {"required": False}}  # déduit du nom s'il est absent
 
 
+def clean_templates(value):
+    """Modèles de mission d'un domaine : liste de {slug, name, prompt, description, inputs}, slugs uniques."""
+    if not isinstance(value, list):
+        raise serializers.ValidationError("Liste de modèles attendue.")
+    clean, seen = [], set()
+    for i, t in enumerate(value, 1):
+        if not isinstance(t, dict):
+            raise serializers.ValidationError(f"Modèle {i} : objet attendu.")
+        name = str(t.get("name") or "").strip()
+        prompt = str(t.get("prompt") or "").strip()
+        if not name or not prompt:
+            raise serializers.ValidationError(f"Modèle {i} : « name » et « prompt » sont obligatoires.")
+        slug = str(t.get("slug") or "").strip() or slugify(name)
+        if not slug or slug in seen:
+            raise serializers.ValidationError(f"Modèle {i} : identifiant vide ou en double ({slug!r}).")
+        seen.add(slug)
+        clean.append({"slug": slug, "name": name, "prompt": prompt,
+                      "description": str(t.get("description") or "").strip(),
+                      "inputs": str(t.get("inputs") or "").strip()})
+    return clean
+
+
 class DomainSerializer(serializers.ModelSerializer):
     """Domaine avec ses modèles préférés : `preferred` = liste ordonnée d'identifiants de modèles."""
 
@@ -213,8 +236,8 @@ class DomainSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Domain
-        fields = ["id", "slug", "name", "description", "agents", "rules", "cloud_allowed", "active", "preferred",
-                  "preferred_models", "source", "updated_at"]
+        fields = ["id", "slug", "name", "description", "agents", "rules", "cloud_allowed", "templates", "active",
+                  "preferred", "preferred_models", "source", "updated_at"]
         read_only_fields = ["source", "updated_at"]
 
     def get_preferred_models(self, obj):
@@ -238,6 +261,9 @@ class DomainSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(f"Panier inconnu pour '{k}' : {basket}")
             clean[k] = basket
         return clean
+
+    def validate_templates(self, value):
+        return clean_templates(value)
 
     def validate_preferred(self, value):
         if len(set(value)) != len(value):

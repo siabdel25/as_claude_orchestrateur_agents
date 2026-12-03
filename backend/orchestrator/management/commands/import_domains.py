@@ -4,8 +4,10 @@ import yaml
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+from rest_framework.exceptions import ValidationError
 
 from orchestrator.models import Agent, AIModel, Basket, Domain, DomainModel
+from orchestrator.serializers import clean_templates
 
 
 class Command(BaseCommand):
@@ -30,6 +32,11 @@ class Command(BaseCommand):
             if bad:
                 self.stderr.write(self.style.WARNING(f"Ignoré : {f.name} : paniers inconnus {bad}"))
                 continue
+            try:
+                templates = clean_templates(data.get("templates") or [])
+            except ValidationError as e:
+                self.stderr.write(self.style.WARNING(f"Ignoré : {f.name} : modèles de mission invalides {e.detail}"))
+                continue
             with transaction.atomic():
                 domain, created = Domain.objects.update_or_create(
                     slug=slug,
@@ -38,6 +45,7 @@ class Command(BaseCommand):
                         "description": (data.get("description") or "").strip(),
                         "cloud_allowed": bool(data.get("cloud_allowed", True)),
                         "rules": rules,
+                        "templates": templates,
                         "source": str(f),
                     },
                 )
@@ -61,4 +69,7 @@ class Command(BaseCommand):
             if missing:
                 notes.append(f"modèles absents des paniers : {', '.join(missing)}")
             suffix = f" ({'; '.join(notes)})" if notes else ""
-            self.stdout.write(f"{'+' if created else '~'} {slug} : {len(found_agents)} agent(s), {rank} modèle(s){suffix}")
+            self.stdout.write(
+                f"{'+' if created else '~'} {slug} : {len(found_agents)} agent(s), {rank} modèle(s), "
+                f"{len(templates)} modèle(s) de mission{suffix}"
+            )
