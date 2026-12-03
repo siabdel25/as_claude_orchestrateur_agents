@@ -14,7 +14,10 @@ Pour chaque sous-tâche, fournis :
   Les sous-tâches sans dépendance entre elles s'exécutent en parallèle ;
 - inputs : fichiers que la sous-tâche doit lire (input/<nom> pour les fichiers fournis, work/<ref>/<nom> pour ceux
   produits par une autre sous-tâche, à mettre aussi dans depends_on) ; liste vide sinon ;
-- outputs : noms des fichiers que la sous-tâche doit produire (ex. ["facture1.json"]) ; liste vide sinon.
+  Un joker est permis pour lire plusieurs fichiers d'un coup (ex. "input/*.pdf") ;
+- outputs : noms exacts des fichiers que la sous-tâche doit produire (ex. ["facture1.json"]) ; jamais de joker ni de
+  nom à trous du type <nom> : pour N documents, soit un fichier de sortie par document nommé en toutes lettres, soit un
+  seul fichier récapitulatif ; liste vide sinon.
 
 Pour les étapes mécaniques (extraire le texte d'un PDF, OCR…), choisis un type couvert par un outil : il est plus
 rapide, gratuit et fiable ; garde les modèles pour comprendre, structurer et rédiger.

@@ -128,7 +128,7 @@ Mis à jour à chaque étape terminée et inclus dans chaque commit. Voir aussi 
 ## Problèmes connus
 - Port 8080 occupé sur cette machine par `as_shoppy_frm_v2-nginx-1` : régler `WEB_PORT` dans `.env` (testé sur 8095).
 - Pas de HTTPS dans la pile : réseau local uniquement (ou VPN). Les cookies de session ne sont pas marqués `Secure`.
-- Aucun appel réel à Claude ni à OpenRouter testé (pas de clés) ; tout est simulé dans les tests.
+- Claude testé en réel le 2026-12-03 (clé dans `.env`) : planification, exécution, relecture, reprise, assemblage et notation OK (benchmark documents/factures : 100 %, ≈ 0,06 $ par exécution, 0,055 $ par plan). OpenRouter : toujours jamais testé (pas de clé).
 - `run` lance toutes les sous-tâches sans attendre leurs dépendances (prévu semaine 4) ; la ligne de commande respecte l'ordre.
 - Le budget est vérifié avant chaque appel : un seul appel peut le dépasser légèrement.
 - VRAM affichée : modèles Ollama + VRAM vue par ComfyUI quand il est joignable.
@@ -141,7 +141,9 @@ Mis à jour à chaque étape terminée et inclus dans chaque commit. Voir aussi 
 - Avant un job ComfyUI, tous les modèles Ollama chargés sont déchargés, y compris ceux d'autres applications de l'hôte.
 - Espace de fichiers rangé par client de la mission (`artifacts/<client>/<mission>/`) ; un changement de client est impossible après création, donc pas de déplacement de fichiers.
 - Statut « rejetée » prévu (F5) mais pas encore réglable à la main.
-- Sans clé Claude, aucune mission Documents n'arrive jusqu'aux livrables (relecture impossible) : les outils et modèles locaux fonctionnent (vérifié), la publication dans output/ n'a été vérifiée qu'en test automatisé.
+- La publication dans `output/` (mission complète lancée depuis l'interface, plan de Claude puis exécution) n'a pas encore été vérifiée en réel : seuls le plan réel et le benchmark (plan fixe) l'ont été.
+- **Ollama tourne à 100 % sur le CPU** (constaté le 2026-12-03 : `ollama ps`, même `ministral-3:3b`, VRAM utilisée 0,7 Go, Ollama 0.40.4 avec runners cuda_v12/v13 sur pilote 550) : le benchmark est passé de 11 s à ~25 min, avec des ReadTimeout à 600 s. Cause probable : pilote NVIDIA trop ancien (non vérifiée, les journaux d'Ollama demandent sudo). À revérifier après la mise à jour du pilote.
+- Hors Docker, `COMFY_URL` / `OLLAMA_URL` du `.env` pointent vers `host.docker.internal` (introuvable) : les exporter avant de lancer une commande sur l'hôte.
 - Le domaine « Documents » préfère glm-ocr (OCR) dans le panier local ; pour l'extraction JSON, c'est l'agent `extractor` (qwen3.5:9b) qui passe en premier. Ajuster si besoin dans la page Domaines.
 - `CLAUDE.md` (et la demande du 2026-12-02) citent `docs/cahier-des-charges.md`, mais le fichier s'appelle `docs/Cahier des charges — Orchestrateur multi-agents Claude.md` (renommer l'un ou l'autre).
 - La réécriture de `routing.yaml` par l'interface remplace les commentaires du fichier par des commentaires standard.

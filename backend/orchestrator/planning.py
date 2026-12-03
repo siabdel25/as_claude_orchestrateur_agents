@@ -121,21 +121,22 @@ def parse_plan(text):
 
 
 def clean_inputs(values):
-    """Chemins relatifs à la mission (input/… ou work/…), sans remontée ; les autres sont ignorés."""
+    """Chemins relatifs à la mission (input/… ou work/…), sans remontée ; les autres sont ignorés.
+    Les jokers (`input/*.pdf`) sont permis ; un nom type `<nom_pdf>` est lu comme un joker."""
     out = []
     for v in values or []:
-        p = str(v).strip().lstrip("./")
+        p = re.sub(r"<[^<>/]*>", "*", str(v).strip()).lstrip("./")
         if p.split("/", 1)[0] in ("input", "work") and ".." not in p.split("/") and p not in out:
             out.append(p)
     return out
 
 
 def clean_outputs(values):
-    """Noms de fichiers simples (sans dossier)."""
+    """Noms de fichiers simples (sans dossier). Un nom à trous (`<nom_pdf>.txt`, `*.json`) n'est pas un fichier : écarté."""
     out = []
     for v in values or []:
         name = str(v).strip().replace("\\", "/").split("/")[-1]
-        if name and name not in (".", "..") and name not in out:
+        if name and name not in (".", "..") and name not in out and not re.search(r"[<>*?{}]", name):
             out.append(name[:120])
     return out
 

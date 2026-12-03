@@ -4,6 +4,7 @@ publication des livrables validés dans output/ et archive zip.
 Le harness lit et écrit à la place des agents, toujours dans l'espace de la mission (voir artifacts.safe_path).
 """
 import base64
+import fnmatch
 import io
 import json
 import shutil
@@ -94,7 +95,17 @@ def subtask_files(st):
     paths = st.inputs or ([] if st.depends_on else [f["path"] for f in artifacts.list_files(st.mission_id)
                                                       if f["area"] == "input"])
     files = []
+    known = None
     for p in paths:
+        if any(c in p for c in "*?["):  # joker : tous les fichiers de la mission qui correspondent
+            if known is None:
+                known = [f["path"] for f in artifacts.list_files(st.mission_id)]
+            for rel in fnmatch.filter(known, p):
+                try:
+                    files.append(artifacts.safe_path(st.mission_id, rel))
+                except artifacts.UnsafePath:
+                    continue
+            continue
         try:
             target = artifacts.safe_path(st.mission_id, p)
         except artifacts.UnsafePath:

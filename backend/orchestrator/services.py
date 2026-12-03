@@ -89,6 +89,22 @@ def claim(subtask_id, resume=False):
     return n == 1
 
 
+def _rel(path, root):
+    return path.relative_to(root) if path.is_relative_to(root) else path.name
+
+
+def _file_groups(files, model, wants_json):
+    """Un modèle de vision local lit mal plusieurs documents d'un coup (glm-ocr n'en lit qu'un seul) :
+    un appel par fichier visuel (PDF ou image), les autres fichiers accompagnant chaque appel."""
+    if wants_json or not (model.vision and model.basket == Basket.LOCAL):
+        return [files]
+    visual = [f for f in files if f.suffix.lower() == ".pdf" or f.suffix.lower() in missionfiles.IMAGE_EXT]
+    if len(visual) < 2:
+        return [files]
+    others = [f for f in files if f not in visual]
+    return [others + [f] for f in visual]
+
+
 def execute_subtask(st, resume=False):
     """Essaie les modèles candidats dans l'ordre de repli. Termine en `to_review`, `done`, `failed` ou `budget_blocked`.
 
@@ -111,35 +127,45 @@ def execute_subtask(st, resume=False):
             errors.append(f"{model} : {BUDGET_MSG.lower()}")
             continue
         mechanical = router.is_tool(model) or router.is_comfy(model)
-        block, images = ("", [])
-        if files and not mechanical:
-            block, images = missionfiles.attachments(files, mission_root, vision=model.vision)
         wants_json = bool(st.outputs) and not mechanical
-        prompt = prompts.execution_prompt(
-            st, deps, settings.DEP_RESULT_CHARS, block,
-            missionfiles.output_instruction(st.outputs) if wants_json else "",
-        )
         role = CallRole.TAKEOVER if model.basket == Basket.CLAUDE else CallRole.EXEC
+        groups = [files] if mechanical else _file_groups(files, model, wants_json)
+        texts, tokens_in, tokens_out, cost = [], 0, 0, 0
         try:
-            res, c, _ = logged_call(
-                mission_id=st.mission_id, subtask_id=st.pk, role=role, model=model,
-                system=system, prompt=prompt, workdir=workdir, files=files, images=images or None,
-                json_schema=missionfiles.output_schema(st.outputs) if wants_json and model.basket != Basket.CLOUD else None,
-            )
+            for group in groups:
+                block, images = ("", [])
+                if group and not mechanical:
+                    block, images = missionfiles.attachments(group, mission_root, vision=model.vision)
+                prompt = prompts.execution_prompt(
+                    st, deps, settings.DEP_RESULT_CHARS, block,
+                    missionfiles.output_instruction(st.outputs) if wants_json else "",
+                )
+                res, c, _ = logged_call(
+                    mission_id=st.mission_id, subtask_id=st.pk, role=role, model=model,
+                    system=system, prompt=prompt, workdir=workdir, files=group, images=images or None,
+                    json_schema=missionfiles.output_schema(st.outputs) if wants_json and model.basket != Basket.CLOUD else None,
+                )
+                texts.append((group, res.text))
+                tokens_in += res.tokens_in
+                tokens_out += res.tokens_out
+                cost += c
         except connectors.ConnectorError as e:
             log.warning("Sous-tâche %s : échec sur %s (%s), repli", st.pk, model, e)
             errors.append(f"{model} : {e}")
             continue
-        text = res.text
+        if len(groups) == 1:
+            text = texts[0][1]
+        else:  # un appel par document : on les remet bout à bout, chacun sous son nom de fichier
+            text = "\n\n".join(f"### {_rel(g[-1], mission_root)}\n{t}" for g, t in texts)
         if wants_json:
             result, produced = missionfiles.parse_output(text, st.outputs)
             written = missionfiles.write_outputs(st.mission_id, st.ref, produced)
             text = result + ("\n\nFichiers produits :\n" + "\n".join(f"- {w}" for w in written) if written else "")
         st.model = model
         st.result = text
-        st.tokens_in += res.tokens_in
-        st.tokens_out += res.tokens_out
-        st.cost_usd += c
+        st.tokens_in += tokens_in
+        st.tokens_out += tokens_out
+        st.cost_usd += cost
         st.error = ""
         # Pas de relecture par Claude pour son propre travail, ni pour un outil (mécanique, sans interprétation),
         # ni pour des fichiers média (la validation visuelle par Claude viendra avec le domaine Visuels produits).

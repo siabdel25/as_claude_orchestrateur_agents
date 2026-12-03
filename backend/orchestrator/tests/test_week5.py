@@ -201,6 +201,36 @@ def test_scanned_pdf_falls_back_from_tools_to_vision(documents, baskets, mission
     assert [c.model_name for c in CallLog.objects.order_by("id")] == ["tool:pdf_text", "tool:pdf_ocr", "glm-ocr:latest"]
 
 
+def test_vision_model_reads_one_scanned_document_per_call(documents, baskets, mission, make_subtask, llm, mocker):
+    """Constaté en réel : glm-ocr recevant 2 scans n'en lisait qu'un seul et perdait l'autre."""
+    mission.domain = documents
+    mission.save()
+    mocker.patch("orchestrator.tools.shutil.which", return_value=None)  # pas de Tesseract
+    put_input(mission, "a-scan.pdf", make_pdf(None))
+    put_input(mission, "b-scan.pdf", make_pdf(None))
+    llm.push("local", "Texte A", "Texte B")
+    st = services.execute_subtask(make_subtask(kind="ocr", inputs=["input/a-scan.pdf", "input/b-scan.pdf"]))
+    vision = [c for c in llm.calls if c["model"] == "glm-ocr:latest"]
+    assert len(vision) == 2 and all(len(c["images"]) == 1 for c in vision)
+    assert "a-scan.pdf" in vision[0]["prompt"] and "b-scan.pdf" not in vision[0]["prompt"]
+    assert st.status == SubTaskStatus.TO_REVIEW
+    assert st.result == "### input/a-scan.pdf\nTexte A\n\n### input/b-scan.pdf\nTexte B"
+
+
+def test_plan_wildcards_and_placeholders(mission, make_subtask):
+    """Constaté en réel : Claude planifie « input/*.pdf » et « <nom_pdf>.txt »."""
+    from orchestrator.planning import clean_inputs, clean_outputs
+
+    assert clean_inputs(["input/*.pdf", "work/t1/<nom_pdf>.txt", "../etc/passwd", "autre/x"]) == ["input/*.pdf", "work/t1/*.txt"]
+    assert clean_outputs(["<nom_pdf>.json", "*.txt", "dossier/ok.json", "verification.md"]) == ["ok.json", "verification.md"]
+    put_input(mission, "a.pdf", make_pdf(INVOICE))
+    put_input(mission, "b.pdf", make_pdf(INVOICE))
+    put_input(mission, "note.txt", b"x")
+    st = make_subtask(inputs=["input/*.pdf"])
+    assert [f.name for f in missionfiles.subtask_files(st)] == ["a.pdf", "b.pdf"]
+    assert missionfiles.subtask_files(make_subtask(ref="t9", inputs=["input/*.zip"])) == []
+
+
 def test_publish_and_zip(baskets, mission, make_subtask):
     mission.result = "Livrable final"
     mission.save()

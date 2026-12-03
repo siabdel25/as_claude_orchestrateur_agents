@@ -29,10 +29,18 @@ _Dernière mise à jour : 2026-12-03, semaine 5 — P1 (Documents, y compris mod
   (dépôt NVIDIA, `nvidia-open`), à lancer par l'utilisateur avec sudo puis redémarrage ; ensuite remettre
   `generate_audio_codes: true` dans `ace-step-music.json` et retester la musique.
 
+- **Essai réel avec Claude (2026-12-03)** — clé dans `.env`, base SQLite jetable, Ollama local. Trois défauts trouvés et
+  corrigés : (1) glm-ocr recevant 2 scans n'en lisait qu'un → un appel par document pour un modèle de vision local
+  (`services._file_groups`) ; benchmark 80 % → 100 % ; (2) le plan de Claude contenait `input/*.pdf` (jamais résolu,
+  donc aucun fichier lu) et `<nom_pdf>.txt` (nom littéral) → jokers acceptés dans `inputs`, noms à trous écartés des
+  `outputs`, consigne du planificateur précisée (plan revérifié : noms réels). Tests : 234 pytest. Coûts : benchmark ≈ 0,06 $,
+  plan ≈ 0,055 $.
+- **Problème ouvert majeur** : Ollama utilise le CPU seul (voir TODO, « Problèmes connus ») ; probablement le pilote 550.
+
 ## Prochaine étape précise
 
-1. Attendre le « go » de l'utilisateur. Suggestion : une clé `ANTHROPIC_API_KEY` permettrait de vérifier le circuit
-   complet (plan, relecture, assemblage, notation) — tout le reste a été vérifié sans.
+1. Mettre à jour le pilote NVIDIA (script prêt, sudo), vérifier `ollama ps` (doit afficher du GPU), puis lancer une
+   mission complète depuis l'interface (plan de Claude → exécution → output/) et `run_benchmark documents` (~11 s attendues).
 2. P3 : domaines Visuels produits (ComfyUI, rembg, Pillow, validation visuelle par Claude) et Code.
 
 ## Décisions et raisons
