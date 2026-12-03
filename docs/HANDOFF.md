@@ -35,6 +35,7 @@ _Dernière mise à jour : 2026-12-03, semaine 5 — P1 (Documents, y compris mod
   donc aucun fichier lu) et `<nom_pdf>.txt` (nom littéral) → jokers acceptés dans `inputs`, noms à trous écartés des
   `outputs`, consigne du planificateur précisée (plan revérifié : noms réels). Tests : 234 pytest. Coûts : benchmark ≈ 0,06 $,
   plan ≈ 0,055 $.
+- **Rapport complet des essais** : `docs/rapport-tests-domaines.md` (cas d'usage par domaine, paniers, outils, appels, coûts, défauts). Version illustrée : artefact https://claude.ai/artifact/SmQB3tNkuoTT13U9nqrCd9.
 - **Problème ouvert majeur** : Ollama utilise le CPU seul (voir TODO, « Problèmes connus ») ; probablement le pilote 550.
 
 ## Prochaine étape précise

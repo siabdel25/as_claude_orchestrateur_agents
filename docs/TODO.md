@@ -126,6 +126,8 @@ Mis à jour à chaque étape terminée et inclus dans chaque commit. Voir aussi 
 - [x] **A8** — Authentification en P2 selon le cahier (sessions interface, jeton API et CLI, propriétaire des missions, admin pour paniers / domaines / réglages). Missions existantes attribuées au premier administrateur.
 
 ## Problèmes connus
+> Rapport détaillé des essais réels du 2026-12-03 : `docs/rapport-tests-domaines.md`.
+
 - Port 8080 occupé sur cette machine par `as_shoppy_frm_v2-nginx-1` : régler `WEB_PORT` dans `.env` (testé sur 8095).
 - Pas de HTTPS dans la pile : réseau local uniquement (ou VPN). Les cookies de session ne sont pas marqués `Secure`.
 - Claude testé en réel le 2026-12-03 (clé dans `.env`) : planification, exécution, relecture, reprise, assemblage et notation OK (benchmark documents/factures : 100 %, ≈ 0,06 $ par exécution, 0,055 $ par plan). OpenRouter : toujours jamais testé (pas de clé).
