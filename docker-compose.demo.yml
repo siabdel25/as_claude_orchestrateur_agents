@@ -1,0 +1,105 @@
+# Pile de démonstration : indépendante de docker-compose.yml (projet, volumes et port propres).
+#
+#   ./demo/run-demo.sh up        # génère les données fictives, démarre la pile, affiche les identifiants
+#
+# Ollama tourne sur l'hôte (host.docker.internal:11434) ; ComfyUI est facultatif (COMFY_URL vide = désactivé).
+name: harness-demo
+
+x-backend-env: &backend-env
+  DJANGO_SETTINGS_MODULE: harness.settings.prod
+  DATABASE_URL: postgres://harness:${POSTGRES_PASSWORD:?Lancez ./demo/run-demo.sh up}@db:5432/harness
+  CELERY_BROKER_URL: redis://redis:6379/0
+  CHANNEL_REDIS_URL: redis://redis:6379/1
+  ROUTING_FILE: /app/config/routing.yaml
+  ARTIFACTS_DIR: /app/artifacts
+  WORKFLOWS_DIR: /app/config/workflows
+
+x-backend: &backend
+  build: ./backend
+  image: harness-demo-backend
+  env_file: demo/.env.demo
+  environment: *backend-env
+  # Volume nommé : l'interface peut réécrire routing.yaml sans toucher au dépôt.
+  volumes:
+    - config:/app/config
+    - artifacts:/app/artifacts
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  restart: unless-stopped
+
+services:
+  demo-data:
+    # Génère ./demo/data (idempotent : mêmes fichiers à chaque fois). S'arrête une fois terminé.
+    build: ./demo
+    user: "${DEMO_UID:-1000}:${DEMO_GID:-1000}"
+    volumes:
+      - ./demo/data:/data
+    restart: "no"
+
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: harness
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Lancez ./demo/run-demo.sh up}
+      POSTGRES_DB: harness
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U harness -d harness"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+
+  api:
+    <<: *backend
+    command: >
+      sh -c "python manage.py migrate --noinput &&
+             python manage.py ensure_admin &&
+             python manage.py seed_models &&
+             python manage.py import_agents --if-empty &&
+             python manage.py import_domains --if-empty &&
+             python manage.py seed_demo --data /demo/data &&
+             daphne -b 0.0.0.0 -p 8000 harness.asgi:application"
+    volumes:
+      - config:/app/config
+      - artifacts:/app/artifacts
+      - ./demo/data:/demo/data:ro
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_started }
+      demo-data: { condition: service_completed_successfully }
+
+  worker-cloud:
+    <<: *backend
+    command: celery -A harness worker -Q celery --concurrency=4 -n cloud@%h --loglevel=INFO
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_started }
+      api: { condition: service_started }
+
+  worker-gpu:
+    # Une seule tâche GPU à la fois : Ollama et ComfyUI ne chargent jamais la carte ensemble.
+    <<: *backend
+    command: celery -A harness worker -Q gpu --concurrency=1 -n gpu@%h --loglevel=INFO
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_started }
+      api: { condition: service_started }
+
+  web:
+    build: ./frontend
+    ports:
+      - "${WEB_PORT:-8095}:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  artifacts:
+  config:

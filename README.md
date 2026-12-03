@@ -265,3 +265,21 @@ dont le taux de correction demandé par Claude, pour ajuster le routage.
 | POST | `/api/missions/{id}/files/upload/` | ajouter des fichiers d'entrée (multipart `files`, avant lancement) |
 | GET | `/api/missions/{id}/files/zip/?area=output` | archive zip des livrables (ou `input`, `work`) |
 | GET/POST/PATCH/DELETE | `/api/domains/` · `/api/clients/` | domaines métier (`preferred` = ids ordonnés) et clients |
+
+## Version démo (Docker, données fictives)
+
+Une pile de démonstration indépendante (projet `harness-demo`, port 8095, volumes séparés) avec des données fictives
+générées par Python : factures PDF natives et scannées, contrats, photos produit, tickets de caisse, compte rendu de
+réunion, plus les valeurs attendues (`demo/data/attendu/`). Une mission préchargée sert de plan B hors ligne.
+
+```bash
+./demo/run-demo.sh up       # génère demo/data, construit et démarre la pile, affiche adresse et identifiants
+./demo/run-demo.sh bench    # benchmark Documents dans le conteneur (appelle Claude)
+./demo/run-demo.sh down     # arrêt ; `reset` supprime aussi les volumes et demo/data
+```
+
+- Générateur : `demo/generate_fake_data.py` (reproductible : même graine, mêmes fichiers). Hors Docker :
+  `pip install -r demo/requirements.txt && python demo/generate_fake_data.py --out demo/data`.
+- Identifiants aléatoires créés au premier lancement dans `demo/.env.demo` (hors dépôt) ; clé Claude facultative.
+- Prérequis : Docker, Ollama sur l'hôte (`OLLAMA_HOST=0.0.0.0`) avec `glm-ocr`, `qwen3.5:9b`, `minicpm-v4.5`.
+- Déroulé de la présentation : [`docs/demo-scenario.md`](docs/demo-scenario.md).

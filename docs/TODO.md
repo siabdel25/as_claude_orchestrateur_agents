@@ -125,6 +125,14 @@ Mis à jour à chaque étape terminée et inclus dans chaque commit. Voir aussi 
 - [x] **A7** — Reporté (« plus tard »). Proposition gardée : recherche sur Hugging Face uniquement.
 - [x] **A8** — Authentification en P2 selon le cahier (sessions interface, jeton API et CLI, propriétaire des missions, admin pour paniers / domaines / réglages). Missions existantes attribuées au premier administrateur.
 
+## Version démo (2026-12-03)
+- [x] Générateur de données fictives `demo/generate_fake_data.py` (reproductible, octet pour octet) : 8 factures (5 natives, 3 scans), 2 contrats, 6 photos produit, 2 tickets de caisse, 1 compte rendu, valeurs attendues en JSON
+- [x] Pile Docker de démo indépendante `docker-compose.demo.yml` (projet `harness-demo`, port 8095, volumes séparés), pilotée par `demo/run-demo.sh` (up, info, data, bench, logs, down, reset) ; identifiants aléatoires dans `demo/.env.demo`
+- [x] Commande `seed_demo` : clients fictifs, utilisatrice sans droits, mission préchargée (plan B hors ligne, signalée comme préchargée, sans lignes de journal) ; 5 tests
+- [x] Scénario `docs/demo-scenario.md` (7 actes, 4 segments facultatifs, plan B, limites)
+- [x] Vérifié : démarrage de la pile, connexion, mission préchargée, isolation des comptes, `up` rejoué sans doublon, OCR Tesseract des 3 scans (7 champs sur 7)
+- [ ] **Répétition complète des actes 3 et 5** (mission en direct avec Claude et Ollama dans cette pile) : non faite, il faut une clé dans `demo/.env.demo` et un GPU utilisé par Ollama
+
 ## Problèmes connus
 > Rapport détaillé des essais réels du 2026-12-03 : `docs/rapport-tests-domaines.md`.
 

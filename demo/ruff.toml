@@ -1,0 +1,3 @@
+extend = "../backend/ruff.toml"
+# Script autonome de génération de données (tableaux de données sur une ligne).
+line-length = 170

@@ -12,3 +12,7 @@ frontend/dist/
 .idea/
 .vscode/
 data/
+
+# Démo : identifiants générés et données fictives
+demo/.env.demo
+demo/data/

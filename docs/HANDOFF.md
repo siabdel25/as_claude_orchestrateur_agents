@@ -38,6 +38,11 @@ _Dernière mise à jour : 2026-12-03, semaine 5 — P1 (Documents, y compris mod
 - **Rapport complet des essais** : `docs/rapport-tests-domaines.md` (cas d'usage par domaine, paniers, outils, appels, coûts, défauts). Version illustrée : artefact https://claude.ai/artifact/SmQB3tNkuoTT13U9nqrCd9.
 - **Problème ouvert majeur** : Ollama utilise le CPU seul (voir TODO, « Problèmes connus ») ; probablement le pilote 550.
 
+- **Version démo** : `./demo/run-demo.sh up` (port 8095, données fictives dans `demo/data`, mission préchargée, scénario
+  `docs/demo-scenario.md`). Vérifié sans clé : démarrage, connexion, isolation des comptes, OCR des scans. **Pas encore
+  répété de bout en bout** avec Claude et des modèles locaux. `backend/Dockerfile` : `/app/config` appartient désormais à `app`
+  (volume nommé de la démo). Tests : 239 pytest.
+
 ## Prochaine étape précise
 
 1. Mettre à jour le pilote NVIDIA (script prêt, sudo), vérifier `ollama ps` (doit afficher du GPU), puis lancer une

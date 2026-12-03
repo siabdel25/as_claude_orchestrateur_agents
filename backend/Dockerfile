@@ -20,7 +20,8 @@ RUN pip install -r requirements.txt
 COPY . .
 # Fichiers statiques de l'interface d'administration (/admin), servis par WhiteNoise.
 RUN DJANGO_SETTINGS_MODULE=harness.settings.dev python manage.py collectstatic --noinput -v 0
-RUN mkdir -p /app/artifacts && chown -R app:app /app/artifacts
+# config/ appartient à `app` : l'interface réécrit routing.yaml (volume nommé en démo, bind mount sinon).
+RUN mkdir -p /app/artifacts && chown -R app:app /app/artifacts /app/config
 
 USER app
 EXPOSE 8000
